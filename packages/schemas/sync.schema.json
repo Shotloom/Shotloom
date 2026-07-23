@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sync.schema.json",
+  "title": "SyncResult",
+  "description": "Offset di sincronizzazione tra camere (analysis/sync.json).",
+  "type": "object",
+  "required": ["schema_version", "ref_camera_id", "offsets_ms", "confidence", "method"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "ref_camera_id": { "type": "string" },
+    "offsets_ms": {
+      "type": "object",
+      "description": "Offset in ms per camera_id; la cam ref vale 0.",
+      "additionalProperties": { "type": "integer" }
+    },
+    "confidence": {
+      "type": "object",
+      "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+    },
+    "method": { "type": "string", "enum": ["audio_xcorr"] }
+  },
+  "additionalProperties": false
+}

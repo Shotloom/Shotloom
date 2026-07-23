@@ -1,0 +1,14 @@
+.git
+.shotloom
+.venv
+venv
+node_modules
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+fixtures
+*.gguf
+*.onnx
+*.pt
+*.bin

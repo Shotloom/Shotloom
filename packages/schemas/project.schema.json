@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "project.schema.json",
+  "title": "Project",
+  "description": "Progetto Shotloom (project.json).",
+  "type": "object",
+  "required": ["schema_version", "id", "name", "created_at", "updated_at", "cameras", "settings"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "cameras": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "title": "Camera",
+        "required": ["id", "label", "path"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "path": { "type": "string" },
+          "role": { "type": "string", "enum": ["ref", "additional"], "default": "additional" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "audio_master": { "type": ["string", "null"], "default": null },
+    "proxy_dir": { "type": "string", "default": "proxy/" },
+    "analysis_dir": { "type": "string", "default": "analysis/" },
+    "timeline_dir": { "type": "string", "default": "timeline/" },
+    "exports_dir": { "type": "string", "default": "exports/" },
+    "settings": {
+      "type": "object",
+      "title": "ProjectSettings",
+      "required": ["language", "target_platforms"],
+      "properties": {
+        "language": { "type": "string", "default": "it" },
+        "target_platforms": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "enum": ["youtube", "tiktok", "instagram", "facebook"] }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

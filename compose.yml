@@ -1,0 +1,6 @@
+# Entrypoint comodo: `docker compose up` dalla root del repo.
+# La definizione canonica resta in deploy/ (ADR 0002).
+name: shotloom
+
+include:
+  - deploy/compose.yml

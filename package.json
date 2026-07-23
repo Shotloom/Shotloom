@@ -1,0 +1,9 @@
+{
+  "name": "shotloom",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.13.1",
+  "scripts": {
+    "codegen": "node packages/shared/scripts/codegen-ts.mjs"
+  }
+}

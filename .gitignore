@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.env.*
+
+# Node / frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+.npm
+.pnpm-store/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Shotloom runtime / cache (mai in git)
+.shotloom/
+**/exports/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.aac
+!fixtures/**/*.mp4
+!fixtures/**/*.mov
+!fixtures/**/*.wav
+
+# Models & large artifacts
+*.gguf
+*.onnx
+*.pt
+*.bin
+models/
+
+# Test / coverage
+.coverage
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs
+*.log
+logs/

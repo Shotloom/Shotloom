@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "shot_scores.schema.json",
+  "title": "ShotScores",
+  "description": "Score per bucket temporale × camera (analysis/shot_scores.json).",
+  "type": "object",
+  "required": ["schema_version", "bucket_ms", "camera_ids", "buckets"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "bucket_ms": { "type": "integer", "exclusiveMinimum": 0 },
+    "camera_ids": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "buckets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "ScoreBucket",
+        "required": ["index", "start_ms", "scores"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "start_ms": { "type": "integer", "minimum": 0 },
+          "scores": {
+            "type": "object",
+            "description": "Chiave = camera_id.",
+            "additionalProperties": {
+              "type": "object",
+              "title": "CameraScores",
+              "properties": {
+                "sharpness": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+                "exposure": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+                "motion": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+                "face": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+                "speech": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+                "vlm": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+              },
+              "additionalProperties": false
+            }
+          },
+          "recommended_camera_id": { "type": ["string", "null"], "default": null }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

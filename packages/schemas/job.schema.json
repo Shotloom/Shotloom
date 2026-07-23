@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "job.schema.json",
+  "title": "Job",
+  "description": "Stato di un job della pipeline (jobs/<id>.json).",
+  "type": "object",
+  "required": ["id", "type", "project_id", "status", "progress", "created_at"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "type": {
+      "type": "string",
+      "enum": ["analyze_sync", "analyze_asr", "analyze_scores", "build_edit", "export"]
+    },
+    "project_id": { "type": "string", "format": "uuid" },
+    "status": {
+      "type": "string",
+      "enum": ["queued", "running", "succeeded", "failed", "cancelled"]
+    },
+    "progress": { "type": "number", "minimum": 0, "maximum": 1 },
+    "message": { "type": ["string", "null"], "default": null },
+    "error": { "type": ["string", "null"], "default": null },
+    "created_at": { "type": "string", "format": "date-time" },
+    "finished_at": { "type": ["string", "null"], "format": "date-time", "default": null }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,48 @@
+[project]
+name = "shotloom"
+version = "0.1.0"
+description = "NLE assistito da AI, 100% locale"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["services/*"]
+
+[dependency-groups]
+dev = [
+    "datamodel-code-generator>=0.26.0",
+    "httpx>=0.27.0",
+    "mypy>=1.11.0",
+    "pytest>=8.3.0",
+    "ruff>=0.6.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["packages/shared/python"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+# Depends/Security nei default degli endpoint FastAPI sono l'idioma standard
+extend-immutable-calls = [
+    "fastapi.Body",
+    "fastapi.Depends",
+    "fastapi.Path",
+    "fastapi.Query",
+    "fastapi.Security",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["services"]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = ["services/api/src", "packages/shared/python"]
+packages = ["shotloom_api"]
+ignore_missing_imports = true

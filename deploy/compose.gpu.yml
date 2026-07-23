@@ -1,0 +1,16 @@
+# Overlay GPU NVIDIA — solo Linux / Windows (WSL2). Richiede NVIDIA Container Toolkit.
+# Uso: docker compose -f deploy/compose.yml -f deploy/compose.gpu.yml up
+#
+# macOS: nessuna GPU in Docker (ADR 0002); per MLX usare il runner nativo `uv`.
+
+services:
+  api:
+    environment:
+      SHOTLOOM_DEVICE: cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

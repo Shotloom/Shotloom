@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "transcript.schema.json",
+  "title": "Transcript",
+  "description": "Trascrizione ASR sulla traccia di riferimento (analysis/transcript.json).",
+  "type": "object",
+  "required": ["schema_version", "language", "model", "audio_hash", "segments"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "language": { "type": "string", "description": "Lingua rilevata (es. it, en)." },
+    "model": { "type": "string", "description": "Modello ASR usato." },
+    "audio_hash": { "type": "string", "description": "Hash dell'audio trascritto (cache)." },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "Segment",
+        "required": ["id", "start_ms", "end_ms", "text"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 0 },
+          "start_ms": { "type": "integer", "minimum": 0 },
+          "end_ms": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string" },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "title": "Word",
+              "required": ["word", "start_ms", "end_ms"],
+              "properties": {
+                "word": { "type": "string" },
+                "start_ms": { "type": "integer", "minimum": 0 },
+                "end_ms": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

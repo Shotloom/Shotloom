@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    # Lint + typecheck + test sul path Docker-free (uv nativo)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest -q
+
+  codegen:
+    # I tipi generati devono essere allineati agli schemi (PLAN sez. 15)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: uv sync
+      - run: uv run python scripts/codegen.py
+      - run: pnpm install
+      - run: pnpm codegen
+      - name: Tipi allineati agli schemi?
+        run: git diff --exit-code -- packages/shared/python packages/shared/typescript packages/schemas
+
+  docker:
+    # Build immagine + smoke healthcheck (ADR 0002)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f deploy/compose.yml up -d --build --wait
+      - run: curl -fsS http://127.0.0.1:8765/health
+      - run: docker compose -f deploy/compose.yml down -v
+
+  native:
+    # I runner GitHub Win/Mac non supportano Linux container: validano il path nativo (ADR 0002)
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run pytest -q

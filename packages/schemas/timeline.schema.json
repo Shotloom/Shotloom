@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "timeline.schema.json",
+  "title": "Timeline",
+  "description": "Timeline di montaggio per piattaforma (timeline/edit_<platform>.json).",
+  "type": "object",
+  "required": ["schema_version", "platform", "tracks"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "platform": { "type": "string", "enum": ["youtube", "tiktok", "instagram", "facebook"] },
+    "fps": { "type": "number", "exclusiveMinimum": 0 },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "Track",
+        "required": ["id", "kind", "clips"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["video", "audio", "subtitle"] },
+          "role": {
+            "type": "string",
+            "enum": ["program", "camera_reference", "mix", "subtitles"]
+          },
+          "camera_id": { "type": "string" },
+          "clips": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "title": "Clip",
+              "required": [
+                "camera_id",
+                "src_in_ms",
+                "src_out_ms",
+                "timeline_in_ms",
+                "timeline_out_ms"
+              ],
+              "properties": {
+                "camera_id": { "type": "string" },
+                "src_in_ms": { "type": "integer", "minimum": 0 },
+                "src_out_ms": { "type": "integer", "minimum": 0 },
+                "timeline_in_ms": { "type": "integer", "minimum": 0 },
+                "timeline_out_ms": { "type": "integer", "minimum": 0 },
+                "meta": {
+                  "type": "object",
+                  "title": "ClipMeta",
+                  "properties": {
+                    "ai_generated": { "type": "boolean", "default": true },
+                    "user_locked": { "type": "boolean", "default": false },
+                    "reason": { "type": ["string", "null"], "default": null }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
