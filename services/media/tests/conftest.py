@@ -8,7 +8,15 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg non disponibile")
+
+@pytest.fixture(autouse=True)
+def _require_ffmpeg() -> None:
+    """Salta tutti i test del modulo se ffmpeg non è installato (macchine dev).
+
+    In CI ffmpeg viene installato esplicitamente dal workflow: lì i test girano davvero.
+    """
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg non disponibile")
 
 
 def _run_ffmpeg(args: list[str]) -> None:

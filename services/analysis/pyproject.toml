@@ -2,7 +2,7 @@
 name = "shotloom-analysis"
 version = "0.1.0"
 description = "Shotloom analysis: sync multi-cam, ASR, VAD, scoring, VLM"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 dependencies = [
     "faster-whisper>=1.1",
     "numpy>=1.26",
