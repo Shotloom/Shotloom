@@ -6,6 +6,11 @@ __pycache__/
 venv/
 .env
 .env.*
+!.env.example
+
+# IssueBeam / secrets locali
+.secrets/*
+!.secrets/.gitkeep
 
 # Node / frontend
 node_modules/

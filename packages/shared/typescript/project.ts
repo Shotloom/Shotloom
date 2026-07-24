@@ -14,10 +14,7 @@ export interface Project {
   name: string;
   created_at: string;
   updated_at: string;
-  /**
-   * @minItems 1
-   */
-  cameras: [Camera, ...Camera[]];
+  cameras: Camera[];
   audio_master?: string | null;
   proxy_dir?: string;
   analysis_dir?: string;

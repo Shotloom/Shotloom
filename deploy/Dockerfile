@@ -9,12 +9,12 @@ RUN apt-get update \
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 WORKDIR /app
-COPY pyproject.toml ./
+COPY pyproject.toml uv.lock ./
 COPY services ./services
 COPY packages ./packages
 COPY scripts ./scripts
 
-RUN uv sync --no-dev
+RUN uv sync --locked --no-dev --all-packages
 
 ENV SHOTLOOM_MODELS_DIR=/models \
     SHOTLOOM_PROJECTS_DIR=/projects

@@ -8,6 +8,8 @@ node_modules
 .mypy_cache
 .ruff_cache
 fixtures
+scripts/agent_feedback.py
+scripts/github_issue.py
 *.gguf
 *.onnx
 *.pt

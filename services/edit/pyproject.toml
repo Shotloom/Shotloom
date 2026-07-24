@@ -1,0 +1,18 @@
+[project]
+name = "shotloom-edit"
+version = "0.1.0"
+description = "Shotloom edit: motore di montaggio + profili piattaforma + caption (Fase 5)"
+requires-python = ">=3.12"
+dependencies = [
+    "shotloom-types",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/shotloom_edit"]
+
+[tool.uv.sources]
+shotloom-types = { workspace = true }

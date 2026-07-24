@@ -8,7 +8,8 @@ Il codegen TypeScript gira invece via pnpm:
 
     pnpm codegen
 
-La CI fallisce se i file generati non sono allineati agli schemi.
+La riga `#   timestamp:` nell'header generato viene rimossa per rendere
+l'output deterministico: la CI fallisce se i file generati non sono allineati.
 """
 
 import subprocess
@@ -18,6 +19,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS = ROOT / "packages" / "schemas"
 OUT = ROOT / "packages" / "shared" / "python" / "shotloom_types"
+
+
+def _strip_timestamp(path: Path) -> None:
+    lines = [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.startswith("#   timestamp:")
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
@@ -47,6 +57,7 @@ def main() -> int:
             ],
             check=True,
         )
+        _strip_timestamp(target)
     (OUT / "__init__.py").touch()
     print(f"Fatto: {len(schemas)} schemi.")
     return 0

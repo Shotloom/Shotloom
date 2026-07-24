@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["services/*"]
+members = ["services/*", "packages/shared/python"]
 
 [dependency-groups]
 dev = [
@@ -23,7 +23,11 @@ dev = [
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-extend-exclude = ["packages/shared/python"]
+extend-exclude = [
+    "packages/shared/python",
+    "scripts/agent_feedback.py",
+    "scripts/github_issue.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -43,6 +47,17 @@ testpaths = ["services"]
 
 [tool.mypy]
 python_version = "3.12"
-mypy_path = ["services/api/src", "packages/shared/python"]
-packages = ["shotloom_api"]
+mypy_path = [
+    "packages/shared/python",
+    "services/analysis/src",
+    "services/api/src",
+    "services/cli/src",
+    "services/media/src",
+]
+packages = ["shotloom_analysis", "shotloom_api", "shotloom_cli", "shotloom_media"]
 ignore_missing_imports = true
+
+# i tipi generati (codegen) non vanno type-checkati
+[[tool.mypy.overrides]]
+module = "shotloom_types.*"
+ignore_errors = true

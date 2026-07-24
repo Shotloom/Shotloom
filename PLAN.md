@@ -495,9 +495,9 @@ Regola: gli schemi in `packages/schemas` hanno codegen in CI — PR fallisce se 
 - [x] Schemi `project`, `sync`, `transcript`, `shot_scores`, `timeline`, `job` + codegen tipi
 - [x] `deploy/`: Dockerfile + compose.yml (CPU) + compose.gpu.yml
 - [x] CI GitHub Actions: lint + test + smoke
-- [ ] `media`: ingest (VFR→CFR) + proxy + probe
-- [ ] `analysis`: sync audio
-- [ ] `analysis`: ASR → SRT
+- [x] `media`: ingest (VFR→CFR) + proxy + probe
+- [x] `analysis`: sync audio
+- [x] `analysis`: ASR → SRT
 - [ ] `edit`: rough cut YouTube 16:9
 - [ ] `media`: export da timeline
 - [ ] `api`: create project + job progress WS + serve web app
@@ -548,9 +548,12 @@ Regola: gli schemi in `packages/schemas` hanno codegen in CI — PR fallisce se 
 2. ~~Decisione runtime/UI: Docker + web app (ADR 0002/0003/0004)~~ (fatto)
 3. ~~Seed schemi JSON in `packages/schemas` + setup codegen~~ (fatto, Fase 0)
 4. ~~Skeleton `deploy/` (Dockerfile + compose) + CI minima~~ (fatto, Fase 0)
-5. Scaffold minimo `services/media` (CLI ingest) ← **prossimo**
-6. Aggiungere fixture multicam corte (incl. un clip VFR)
-7. Solo dopo: API completa + web app
+5. ~~Scaffold minimo `services/media` (CLI ingest)~~ (fatto, Fase 1)
+6. Aggiungere fixture multicam corte (incl. un clip VFR) ← **prossimo**
+7. ~~Fase 2: sync audio in `services/analysis`~~ (fatto: xcorr FFT → sync.json, CLI `shotloom analysis sync`)
+8. ~~Fase 3: ASR (faster-whisper → transcript.json + SRT)~~ (fatto: CPU int8, GPU opzionale, test con modello finto)
+9. Fase 4: scoring (metriche classiche + VAD) ← **prossimo**
+10. Solo dopo: edit engine, API completa + web app
 
 ---
 
@@ -561,3 +564,7 @@ Regola: gli schemi in `packages/schemas` hanno codegen in CI — PR fallisce se 
 | 2026-07-23 | Prima versione operativa + struttura repo |
 | 2026-07-23 | Architettura cross-platform: Docker ovunque, UI web-first (no Tauri), modelli quantizzati RAM-first, GPU opzionale; aggiunti VAD, CFR, codegen, CI, ADR 0002–0004 |
 | 2026-07-23 | Fase 0 completata: schemi JSON, codegen tipi, workspace uv/pnpm, skeleton `services/api`, `deploy/` + CI |
+| 2026-07-23 | Fase 1 completata: `services/media` (probe VFR, normalizzazione CFR, proxy 720p, WAV 16k, waveform, CLI `shotloom media ingest`) + package `shotloom-types`; schema `project` reso compatibile con progetto senza camere |
+| 2026-07-23 | Fase 2 completata: `services/analysis` (sync via cross-correlazione FFT → `sync.json`, confidence normalizzata sull'overlap); entry point `shotloom` spostato in `services/cli` |
+| 2026-07-23 | Fase 3 completata: ASR faster-whisper (CPU int8 default, GPU opzionale via `SHOTLOOM_DEVICE`) → `transcript.json` + `transcript.srt`; script utente (`agent_feedback`, `github_issue`) esclusi da ruff senza modificarli |
+| 2026-07-24 | CI resa eseguibile: `uv.lock` committato, `uv sync --locked --all-packages` in Dockerfile e workflow (il bug che faceva fallire ogni run), scaffold `services/edit` |

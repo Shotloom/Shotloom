@@ -12,6 +12,20 @@ Fondamenta repo + piano operativo. Implementazione pipeline in corso.
 
 - **[PLAN.md](./PLAN.md)** — piano di sviluppo, architettura, schemi, sprint, backlog
 - **[docs/](./docs/)** — architettura, NFR, profili export, ADR
+- **[AGENTS.md](./AGENTS.md)** — IssueBeam: tracking issue GitHub dalla chat LLM
+
+## Issue tracking (IssueBeam)
+
+Bug/task da chat → issue su **`Shotloom/Shotloom`** (non sul repo IssueBeam).
+
+```bash
+cp .env.example .env   # poi inserisci GITHUB_TOKEN
+python scripts/github_issue.py labels --apply
+python scripts/github_issue.py list
+python scripts/github_issue.py create "Titolo" --labels task
+```
+
+Token e repo vanno in `.env` (gitignored). Dettagli: [issuebeam docs IT](https://issuebeam.github.io/docs/it/).
 
 ## Struttura
 
