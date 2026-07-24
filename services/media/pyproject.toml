@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Shotloom media: ingest, probe (VFR), proxy, waveform, export FFmpeg"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "numpy>=1.26",
+    "shotloom-edit",
     "shotloom-types",
 ]
 
@@ -15,4 +17,5 @@ build-backend = "hatchling.build"
 packages = ["src/shotloom_media"]
 
 [tool.uv.sources]
+shotloom-edit = { workspace = true }
 shotloom-types = { workspace = true }

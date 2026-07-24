@@ -12,10 +12,9 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from shotloom_types.io import atomic_write_json, load_project, ref_camera
 from shotloom_types.transcript import Segment, Transcript, Word
 
-from .jsonio import atomic_write_json
-from .projects import load_project, ref_camera
 from .srt import segments_to_srt
 
 if TYPE_CHECKING:  # solo per i type hint: niente import a runtime

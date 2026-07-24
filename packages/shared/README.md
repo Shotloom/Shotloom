@@ -7,6 +7,7 @@ Tipi **generati** dai JSON Schema di `packages/schemas` + util leggere condivise
 | Path | Contenuto | Comando |
 |------|-----------|---------|
 | `python/shotloom_types/` | modelli pydantic v2 | `uv run python scripts/codegen.py` |
+| `python/shotloom_types/io.py` | helper scritti a mano (load_project, ref_camera, atomic_write_json) | — |
 | `typescript/` | tipi TS | `pnpm codegen` (dalla root) |
 
 ## Regola

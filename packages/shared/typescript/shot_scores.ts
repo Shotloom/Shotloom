@@ -28,6 +28,9 @@ export interface ScoreBucket {
   };
   recommended_camera_id?: string | null;
 }
+/**
+ * Score compositi di una camera in un bucket (null = non calcolato).
+ */
 export interface CameraScores {
   sharpness?: number | null;
   exposure?: number | null;

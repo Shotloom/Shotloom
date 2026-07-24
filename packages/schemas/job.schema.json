@@ -9,7 +9,7 @@
     "id": { "type": "string", "format": "uuid" },
     "type": {
       "type": "string",
-      "enum": ["analyze_sync", "analyze_asr", "analyze_scores", "build_edit", "export"]
+      "enum": ["ingest", "analyze_sync", "analyze_asr", "analyze_scores", "build_edit", "export"]
     },
     "project_id": { "type": "string", "format": "uuid" },
     "status": {

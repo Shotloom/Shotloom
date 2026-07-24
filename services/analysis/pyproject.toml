@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "faster-whisper>=1.1",
     "numpy>=1.26",
+    "shotloom-media",
     "shotloom-types",
 ]
 
@@ -17,4 +18,5 @@ build-backend = "hatchling.build"
 packages = ["src/shotloom_analysis"]
 
 [tool.uv.sources]
+shotloom-media = { workspace = true }
 shotloom-types = { workspace = true }

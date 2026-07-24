@@ -10,7 +10,7 @@
  */
 export interface Job {
   id: string;
-  type: "analyze_sync" | "analyze_asr" | "analyze_scores" | "build_edit" | "export";
+  type: "ingest" | "analyze_sync" | "analyze_asr" | "analyze_scores" | "build_edit" | "export";
   project_id: string;
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
   progress: number;

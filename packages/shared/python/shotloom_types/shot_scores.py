@@ -6,7 +6,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, confloat, conint
 
 
-class Scores(BaseModel):
+class CameraScores(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
@@ -18,13 +18,13 @@ class Scores(BaseModel):
     vlm: confloat(ge=0.0, le=1.0) | None = None
 
 
-class Bucket(BaseModel):
+class ScoreBucket(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
     index: conint(ge=0)
     start_ms: conint(ge=0)
-    scores: dict[str, Scores] = Field(..., description='Chiave = camera_id.')
+    scores: dict[str, CameraScores] = Field(..., description='Chiave = camera_id.')
     recommended_camera_id: str | None = None
 
 
@@ -35,4 +35,4 @@ class ShotScores(BaseModel):
     schema_version: str
     bucket_ms: PositiveInt
     camera_ids: list[str] = Field(..., min_length=1)
-    buckets: list[Bucket]
+    buckets: list[ScoreBucket]

@@ -1,0 +1,204 @@
+"""Test end-to-end dell'API: progetti, import, job+WS, timeline, artifacts."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from shotloom_api import main as api_main
+from shotloom_api.job_worker import JOB_FUNCS
+from shotloom_api.main import TOKEN, app
+
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+@pytest.fixture
+def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    # in test i job girano in-process (niente subprocess), con funzioni finte
+    monkeypatch.setattr(api_main.manager, "use_subprocess", False)
+    monkeypatch.setattr(api_main.manager, "poll_s", 0.05)
+    with TestClient(app) as c:
+        yield c
+
+
+def _register(client: TestClient, project_dir: Path) -> str:
+    resp = client.post("/v1/projects", json={"dir": str(project_dir)}, headers=AUTH)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["id"]
+
+
+def test_auth_required(client: TestClient) -> None:
+    assert client.get("/v1/projects/x").status_code == 401
+    assert client.get("/health").status_code == 200  # aperto
+
+
+def test_create_and_get_project(client: TestClient, tmp_path: Path) -> None:
+    project_id = _register(client, tmp_path / "proj")
+    resp = client.get(f"/v1/projects/{project_id}", headers=AUTH)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["project"]["name"] == "proj"
+    assert body["project"]["cameras"] == []
+    assert (tmp_path / "proj" / "project.json").is_file()
+
+
+def test_import(client: TestClient, tmp_path: Path, cfr_clip: Path) -> None:
+    project_id = _register(client, tmp_path / "proj")
+    resp = client.post(
+        f"/v1/projects/{project_id}/import",
+        json={"files": [str(cfr_clip)]},
+        headers=AUTH,
+    )
+    assert resp.status_code == 200, resp.text
+    cameras = resp.json()["cameras"]
+    assert [c["id"] for c in cameras] == ["cam_a"]
+    assert (tmp_path / "proj" / "proxy" / "cam_a.mp4").is_file()
+
+
+def test_import_upload(client: TestClient, tmp_path: Path) -> None:
+    project_id = _register(client, tmp_path / "proj")
+    payload = b"\x00\x01\x02" * 100
+    resp = client.post(
+        f"/v1/projects/{project_id}/import-upload",
+        files=[("files", ("clip_a.mp4", payload, "video/mp4"))],
+        headers=AUTH,
+    )
+    assert resp.status_code == 200, resp.text
+    saved = resp.json()["files"]
+    assert len(saved) == 1
+    assert saved[0].endswith("clip_a.mp4")
+    # mai path dal client: il file finisce in inbox/ del progetto
+    assert (tmp_path / "proj" / "inbox" / "clip_a.mp4").read_bytes() == payload
+
+
+def test_job_lifecycle_and_ws(client: TestClient, tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    gate = threading.Event()
+    monkeypatch.setitem(JOB_FUNCS, "analyze_sync", lambda d, p: gate.wait(5))
+    project_id = _register(client, tmp_path / "proj")
+
+    created = client.post(
+        f"/v1/projects/{project_id}/jobs",
+        json={"type": "analyze_sync"},
+        headers=AUTH,
+    )
+    assert created.status_code == 200, created.text
+    job_id = created.json()["id"]
+
+    with client.websocket_connect(f"/v1/ws/jobs/{job_id}?token={TOKEN}") as ws:
+        gate.set()
+        for _ in range(20):
+            msg = ws.receive_json()
+            if msg["event"] == "completed":
+                break
+        else:
+            pytest.fail("nessun evento completed ricevuto")
+    assert msg["job"]["status"] == "succeeded"
+
+    resp = client.get(f"/v1/projects/{project_id}/jobs/{job_id}", headers=AUTH)
+    assert resp.json()["status"] == "succeeded"
+    assert resp.json()["finished_at"] is not None
+
+
+def test_job_failed(client: TestClient, tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    def boom(d: Path, p: dict) -> None:
+        raise RuntimeError("errore di prova")
+
+    monkeypatch.setitem(JOB_FUNCS, "analyze_scores", lambda d, p: boom(d, p))
+    project_id = _register(client, tmp_path / "proj")
+    created = client.post(
+        f"/v1/projects/{project_id}/jobs",
+        json={"type": "analyze_scores"},
+        headers=AUTH,
+    )
+    job_id = created.json()["id"]
+    for _ in range(50):
+        status = client.get(f"/v1/projects/{project_id}/jobs/{job_id}", headers=AUTH).json()[
+            "status"
+        ]
+        if status in ("succeeded", "failed"):
+            break
+        time.sleep(0.05)
+    assert status == "failed"
+    body = client.get(f"/v1/projects/{project_id}/jobs/{job_id}", headers=AUTH).json()
+    assert "errore di prova" in body["error"]
+
+
+def test_timeline_roundtrip(client: TestClient, tmp_path: Path) -> None:
+    project_id = _register(client, tmp_path / "proj")
+    timeline = {
+        "schema_version": "1.0",
+        "platform": "youtube",
+        "tracks": [
+            {
+                "id": "program",
+                "kind": "video",
+                "role": "program",
+                "clips": [
+                    {
+                        "camera_id": "cam_a",
+                        "src_in_ms": 0,
+                        "src_out_ms": 1000,
+                        "timeline_in_ms": 0,
+                        "timeline_out_ms": 1000,
+                    }
+                ],
+            }
+        ],
+    }
+    resp = client.put(f"/v1/projects/{project_id}/timeline/youtube", json=timeline, headers=AUTH)
+    assert resp.status_code == 200, resp.text
+
+    got = client.get(f"/v1/projects/{project_id}/timeline/youtube", headers=AUTH)
+    assert got.status_code == 200
+    assert got.json()["tracks"][0]["clips"][0]["src_out_ms"] == 1000
+
+    wrong = dict(timeline, platform="tiktok")
+    resp = client.put(f"/v1/projects/{project_id}/timeline/youtube", json=wrong, headers=AUTH)
+    assert resp.status_code == 400
+
+
+def test_export_job_params(client: TestClient, tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    seen: dict[str, str] = {}
+    monkeypatch.setitem(JOB_FUNCS, "export", lambda d, p: seen.update(p))
+    project_id = _register(client, tmp_path / "proj")
+    resp = client.post(
+        f"/v1/projects/{project_id}/export",
+        json={"platform": "tiktok", "hw": True},
+        headers=AUTH,
+    )
+    assert resp.status_code == 200
+    for _ in range(50):
+        if seen:
+            break
+        time.sleep(0.05)
+    assert seen["platform"] == "tiktok"
+    assert seen["hw"] == "1"
+
+
+def test_artifacts(client: TestClient, tmp_path: Path) -> None:
+    project_id = _register(client, tmp_path / "proj")
+    proxy = tmp_path / "proj" / "proxy" / "cam_a.mp4"
+    proxy.parent.mkdir(parents=True, exist_ok=True)
+    proxy.write_bytes(b"\x00" * 500)
+
+    resp = client.get(
+        f"/v1/projects/{project_id}/artifacts/proxy/cam_a.mp4",
+        headers={**AUTH, "Range": "bytes=0-99"},
+    )
+    assert resp.status_code == 206
+    assert len(resp.content) == 100
+
+    assert (
+        client.get(f"/v1/projects/{project_id}/artifacts/../project.json", headers=AUTH).status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"/v1/projects/{project_id}/artifacts/proxy/mancante.mp4", headers=AUTH
+        ).status_code
+        == 404
+    )

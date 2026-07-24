@@ -498,16 +498,16 @@ Regola: gli schemi in `packages/schemas` hanno codegen in CI — PR fallisce se 
 - [x] `media`: ingest (VFR→CFR) + proxy + probe
 - [x] `analysis`: sync audio
 - [x] `analysis`: ASR → SRT
-- [ ] `edit`: rough cut YouTube 16:9
-- [ ] `media`: export da timeline
-- [ ] `api`: create project + job progress WS + serve web app
-- [ ] `web`: timeline MVP + export
+- [x] `edit`: rough cut YouTube 16:9
+- [x] `media`: export da timeline
+- [x] `api`: create project + job progress WS + serve web app
+- [x] `web`: timeline MVP + export
 
 ### P1 — qualità v1
 
 - [ ] Profili TikTok/IG 9:16 + crop smart
 - [ ] Facebook export
-- [ ] VAD + energia cam nello scoring
+- [x] VAD + energia cam nello scoring
 - [ ] Caption LLM + template IT/EN
 - [ ] VLM scoring refinement (GGUF)
 - [ ] Model download manager (revision pinnata + checksum)
@@ -552,8 +552,12 @@ Regola: gli schemi in `packages/schemas` hanno codegen in CI — PR fallisce se 
 6. Aggiungere fixture multicam corte (incl. un clip VFR) ← **prossimo**
 7. ~~Fase 2: sync audio in `services/analysis`~~ (fatto: xcorr FFT → sync.json, CLI `shotloom analysis sync`)
 8. ~~Fase 3: ASR (faster-whisper → transcript.json + SRT)~~ (fatto: CPU int8, GPU opzionale, test con modello finto)
-9. Fase 4: scoring (metriche classiche + VAD) ← **prossimo**
-10. Solo dopo: edit engine, API completa + web app
+9. ~~Fase 4: scoring (metriche classiche + VAD)~~ (fatto: sharpness/exposure/motion su proxy + VAD silero → shot_scores.json)
+10. ~~Fase 5: edit engine (regole + profili → timeline JSON/OTIO)~~ (fatto: CLI `shotloom edit build`, 4 profili, hook shorts, fallback ref)
+11. ~~Fase 6: export (`services/media` da timeline, preset 4 piattaforme, SRT)~~ (fatto: MP4 + SRT + caption stub, loudness −14 LUFS, crop 9:16)
+12. ~~Fase 7: API completa + web app (timeline editor nel browser)~~ (fatto: swap cam con offset sync, lock, export dal browser; trim/split → backlog)
+13. Fase 8: VLM + caption ← **prossimo** (opzionale su PC deboli)
+14. Fase 9: hardening NFR
 
 ---
 
@@ -568,3 +572,8 @@ Regola: gli schemi in `packages/schemas` hanno codegen in CI — PR fallisce se 
 | 2026-07-23 | Fase 2 completata: `services/analysis` (sync via cross-correlazione FFT → `sync.json`, confidence normalizzata sull'overlap); entry point `shotloom` spostato in `services/cli` |
 | 2026-07-23 | Fase 3 completata: ASR faster-whisper (CPU int8 default, GPU opzionale via `SHOTLOOM_DEVICE`) → `transcript.json` + `transcript.srt`; script utente (`agent_feedback`, `github_issue`) esclusi da ruff senza modificarli |
 | 2026-07-24 | CI resa eseguibile: `uv.lock` committato, `uv sync --locked --all-packages` in Dockerfile e workflow (il bug che faceva fallire ogni run), scaffold `services/edit` |
+| 2026-07-24 | CI verde su tutti i job (ffmpeg esplicito in ubuntu/macos/windows, fail-fast off, pin Python <3.14); Fase 4 completata: `shotloom_media.frames` (decoder via pipe) + scoring classico/VAD silero → `shot_scores.json`; schema `shot_scores` rifatto con `$defs` per nomi di tipo puliti |
+| 2026-07-24 | Fase 5 completata: edit engine (segmentazione per profilo, hold/tagli-min, hook shorts, offset sync, fallback ref) → `timeline/edit_<platform>.json` + `.otio`; helper consolidati in `shotloom_types.io`; CLI `shotloom edit build` |
+| 2026-07-24 | Fase 6 completata: export FFmpeg da timeline (trim+concat in un passaggio, loudness −14 LUFS, scale/pad 16:9, center-crop 9:16, flag `--hw` NVENC) → `exports/<platform>.mp4` + `.srt` + caption stub; pipeline CLI end-to-end chiusa |
+| 2026-07-24 | Smoke test end-to-end su clip costruite con ground truth (sample JFK + cam sfasata 400ms, una VFR): VFR→CFR ok, **sync −400 ms esatti** (conf 1.0), whisper base int8 su CPU ok, VAD reale ok, export 1080p ok. Bug reale trovato e fisso: crash Unicode su console Windows (stdout/stderr ora UTF-8 con `errors=replace`) |
+| 2026-07-24 | Fase 7 completata: API completa (progetti, job in subprocess con WS, timeline GET/PUT, artifacts con Range, static serving UI) + web app React (`apps/web`: token gate, import, job progress, preview, swap cam con offset sync, lock, export + download). Bug fixato: `asyncio.Queue` del JobManager creata sul loop sbagliato (hang multi-loop). Trim/split UI restano in backlog |

@@ -5,6 +5,36 @@
   "description": "Score per bucket temporale × camera (analysis/shot_scores.json).",
   "type": "object",
   "required": ["schema_version", "bucket_ms", "camera_ids", "buckets"],
+  "$defs": {
+    "CameraScores": {
+      "type": "object",
+      "description": "Score compositi di una camera in un bucket (null = non calcolato).",
+      "properties": {
+        "sharpness": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "exposure": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "motion": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "face": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "speech": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "vlm": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "ScoreBucket": {
+      "type": "object",
+      "required": ["index", "start_ms", "scores"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "start_ms": { "type": "integer", "minimum": 0 },
+        "scores": {
+          "type": "object",
+          "description": "Chiave = camera_id.",
+          "additionalProperties": { "$ref": "#/$defs/CameraScores" }
+        },
+        "recommended_camera_id": { "type": ["string", "null"], "default": null }
+      },
+      "additionalProperties": false
+    }
+  },
   "properties": {
     "schema_version": { "type": "string" },
     "bucket_ms": { "type": "integer", "exclusiveMinimum": 0 },
@@ -15,34 +45,7 @@
     },
     "buckets": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "title": "ScoreBucket",
-        "required": ["index", "start_ms", "scores"],
-        "properties": {
-          "index": { "type": "integer", "minimum": 0 },
-          "start_ms": { "type": "integer", "minimum": 0 },
-          "scores": {
-            "type": "object",
-            "description": "Chiave = camera_id.",
-            "additionalProperties": {
-              "type": "object",
-              "title": "CameraScores",
-              "properties": {
-                "sharpness": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
-                "exposure": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
-                "motion": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
-                "face": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
-                "speech": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
-                "vlm": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
-              },
-              "additionalProperties": false
-            }
-          },
-          "recommended_camera_id": { "type": ["string", "null"], "default": null }
-        },
-        "additionalProperties": false
-      }
+      "items": { "$ref": "#/$defs/ScoreBucket" }
     }
   },
   "additionalProperties": false

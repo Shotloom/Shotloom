@@ -52,9 +52,10 @@ mypy_path = [
     "services/analysis/src",
     "services/api/src",
     "services/cli/src",
+    "services/edit/src",
     "services/media/src",
 ]
-packages = ["shotloom_analysis", "shotloom_api", "shotloom_cli", "shotloom_media"]
+packages = ["shotloom_analysis", "shotloom_api", "shotloom_cli", "shotloom_edit", "shotloom_media"]
 ignore_missing_imports = true
 
 # i tipi generati (codegen) non vanno type-checkati

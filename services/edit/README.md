@@ -1,19 +1,24 @@
 # services/edit
 
-Motore di montaggio e copywriting.
+Motore di montaggio (Fase 5): regole + profili piattaforma → timeline Shotloom JSON + OTIO.
 
-## Responsabilità
+## Cosa fa
 
-- Da `sync` + `transcript` + `shot_scores` → timeline per piattaforma
-- Profili: YouTube, TikTok, Instagram, Facebook
-- Generazione caption/titoli (LLM locale)
-- Serializzazione OTIO / JSON timeline (`packages/schemas`)
+Legge `analysis/sync.json` + `analysis/shot_scores.json` e produce, per ogni piattaforma:
 
-## Non mettere qui
+- `timeline/edit_<platform>.json` — schema `timeline` (track program + ref cam + audio mix); ogni clip AI ha `reason` ispezionabile (NFR7)
+- `timeline/edit_<platform>.otio` — interchange/debug (timebase ms)
 
-- Chiamate FFmpeg (delegare a `services/media`)
-- UI
+## Regole v1 (`timeline.py`)
 
-## Stato
+- Tagli solo su confini di bucket (1s); cam scelta = `recommended_camera_id`
+- Hold minimo per piattaforma (YouTube 3s, TikTok/IG 1.5s, FB 2.5s) + tetto tagli/min
+- Hook shorts: salta l'intro debole (composite &lt; 0.3) fino a 5s
+- Offset sync applicati (`t_cam = t_ref - offset`); se la cam non era attiva → fallback ref con reason
+- Profili in `profiles.py` (fonte unica anche per l'export Fase 6)
 
-CLI rough cut = Sprint 3–4; caption LLM = Sprint 6.
+## CLI
+
+```bash
+shotloom edit build <project_dir> [--platforms youtube,tiktok]
+```

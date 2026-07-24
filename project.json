@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "id": "49c1eed3-d3fc-453e-a474-6d0088c33f5b",
+  "name": "Maial2",
+  "created_at": "2026-07-24T15:33:33.118193Z",
+  "updated_at": "2026-07-24T15:33:33.118193Z",
+  "cameras": [],
+  "audio_master": null,
+  "proxy_dir": "proxy/",
+  "analysis_dir": "analysis/",
+  "timeline_dir": "timeline/",
+  "exports_dir": "exports/",
+  "settings": {
+    "language": "it",
+    "target_platforms": [
+      "youtube",
+      "tiktok",
+      "instagram",
+      "facebook"
+    ]
+  }
+}

@@ -9,16 +9,13 @@ Una cam che ha iniziato a registrare PRIMA della ref ha offset negativo
 
 from __future__ import annotations
 
-import json
 import wave
 from array import array
 from pathlib import Path
 
 import numpy as np
-from shotloom_types.project import Project, Role
+from shotloom_types.io import atomic_write_json, load_project, ref_camera
 from shotloom_types.sync import Method, SyncResult
-
-from .jsonio import atomic_write_json
 
 SAMPLE_RATE = 16000  # WAV prodotti da services/media in ingest
 MAX_LAG_S_DEFAULT = 10.0
@@ -80,14 +77,8 @@ def xcorr_offset_ms(
 def sync_project(project_dir: Path | str, max_lag_s: float = MAX_LAG_S_DEFAULT) -> SyncResult:
     """Calcola gli offset di tutte le cam verso la ref e scrive analysis/sync.json."""
     project_dir = Path(project_dir)
-    project = Project.model_validate(
-        json.loads((project_dir / "project.json").read_text(encoding="utf-8"))
-    )
-    ref_cam = next((c for c in project.cameras if c.role == Role.ref), None)
-    if ref_cam is None and project.cameras:
-        ref_cam = project.cameras[0]
-    if ref_cam is None:
-        raise ValueError("nessuna camera nel progetto")
+    project = load_project(project_dir)
+    ref_cam = ref_camera(project)
 
     wav_dir = project_dir / "analysis" / "wav"
     ref_sig = read_wav_mono(wav_dir / f"{ref_cam.id}.wav")

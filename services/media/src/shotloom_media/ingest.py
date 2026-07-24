@@ -12,10 +12,10 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from shotloom_types.io import atomic_write_json
 from shotloom_types.project import Camera, Project, Role, Settings, TargetPlatform
 
 from .ffmpeg import run_ffmpeg
-from .jsonio import atomic_write_json
 from .probe import probe
 from .waveform import compute_peaks
 
@@ -52,6 +52,19 @@ def _load_or_create_project(project_dir: Path) -> Project:
             ],
         ),
     )
+
+
+def create_project(project_dir: Path | str, name: str | None = None) -> Project:
+    """Crea (o apre) un progetto: struttura cartelle + project.json. Usata da API e CLI."""
+    project_dir = Path(project_dir)
+    project_dir.mkdir(parents=True, exist_ok=True)
+    for sub in _SUBDIRS:
+        (project_dir / sub).mkdir(parents=True, exist_ok=True)
+    project = _load_or_create_project(project_dir)
+    if name:
+        project.name = name
+    atomic_write_json(project_dir / "project.json", project.model_dump(mode="json"))
+    return project
 
 
 def _next_camera_id(project: Project) -> str:
@@ -129,11 +142,7 @@ def _extract_wav(src: Path, dst: Path) -> None:
 def ingest(project_dir: Path | str, sources: list[Path | str]) -> Project:
     """Importa clip nel progetto e genera proxy/wav/waveform. Ritorna il progetto aggiornato."""
     project_dir = Path(project_dir)
-    project_dir.mkdir(parents=True, exist_ok=True)
-    for sub in _SUBDIRS:
-        (project_dir / sub).mkdir(parents=True, exist_ok=True)
-
-    project = _load_or_create_project(project_dir)
+    project = create_project(project_dir)
     if len(project.cameras) + len(sources) > MAX_CAMERAS:
         raise ValueError(f"max {MAX_CAMERAS} camere in v1")
 

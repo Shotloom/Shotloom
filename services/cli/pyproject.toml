@@ -5,6 +5,7 @@ description = "Shotloom CLI: entry point `shotloom` che aggrega i domini (media,
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "shotloom-analysis",
+    "shotloom-edit",
     "shotloom-media",
 ]
 
@@ -20,4 +21,5 @@ packages = ["src/shotloom_cli"]
 
 [tool.uv.sources]
 shotloom-analysis = { workspace = true }
+shotloom-edit = { workspace = true }
 shotloom-media = { workspace = true }

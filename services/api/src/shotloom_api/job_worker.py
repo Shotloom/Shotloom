@@ -1,0 +1,110 @@
+"""Worker job in subprocess: isolamento crash e base per il resume (NFR6).
+
+Eseguito come:
+    python -m shotloom_api.job_worker --job jobs/<id>.json --dir <progetto> [--platform tiktok]
+
+Aggiorna direttamente il file job (status/progress/message/error); il manager
+dell'API lo legge a intervalli e inoltra gli aggiornamenti via WebSocket.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import traceback
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from shotloom_analysis.asr import transcribe_project
+from shotloom_analysis.scoring import score_project
+from shotloom_analysis.sync import sync_project
+from shotloom_edit.timeline import build_timelines
+from shotloom_media.export import export_project
+from shotloom_media.ingest import ingest
+from shotloom_types.io import atomic_write_json
+from shotloom_types.job import Job, Status
+
+JobFunc = Callable[[Path, dict[str, str]], Any]
+
+
+def _asr(project_dir: Path, params: dict[str, str]) -> None:
+    transcribe_project(
+        project_dir,
+        model_size=params.get("model_size", "large-v3"),
+        language=params.get("language"),
+    )
+
+
+def _build_edit(project_dir: Path, params: dict[str, str]) -> None:
+    platforms = params.get("platforms")
+    build_timelines(project_dir, platforms.split(",") if platforms else None)
+
+
+def _export(project_dir: Path, params: dict[str, str]) -> None:
+    export_project(project_dir, params["platform"], hw=params.get("hw") == "1")
+
+
+def _ingest(project_dir: Path, params: dict[str, str]) -> None:
+    files = [Path(f) for f in params["files"].split("|") if f]
+    ingest(project_dir, files)
+
+
+JOB_FUNCS: dict[str, JobFunc] = {
+    "ingest": _ingest,
+    "analyze_sync": lambda d, _p: sync_project(d),
+    "analyze_asr": _asr,
+    "analyze_scores": lambda d, _p: score_project(d),
+    "build_edit": _build_edit,
+    "export": _export,
+}
+
+
+def run_job(job_path: Path, project_dir: Path, params: dict[str, str]) -> int:
+    job = Job.model_validate(json.loads(job_path.read_text(encoding="utf-8")))
+    job.status = Status.running
+    job.message = "avvio"
+    atomic_write_json(job_path, job.model_dump(mode="json"))
+    try:
+        func = JOB_FUNCS.get(job.type.value)
+        if func is None:
+            raise ValueError(f"job type sconosciuto: {job.type.value}")
+        func(project_dir, params)
+        job.status = Status.succeeded
+        job.progress = 1.0
+        job.message = None
+    except Exception as exc:
+        job.status = Status.failed
+        job.error = f"{exc}\n{traceback.format_exc(limit=3)}"
+    job.finished_at = datetime.now(UTC)
+    atomic_write_json(job_path, job.model_dump(mode="json"))
+    return 0 if job.status == Status.succeeded else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Shotloom job worker")
+    parser.add_argument("--job", type=Path, required=True)
+    parser.add_argument("--dir", type=Path, required=True)
+    parser.add_argument("--platform", default=None)
+    parser.add_argument("--platforms", default=None)
+    parser.add_argument("--model_size", default=None)
+    parser.add_argument("--language", default=None)
+    parser.add_argument("--hw", default="0")
+    args = parser.parse_args(argv)
+    params = {
+        k: v
+        for k, v in {
+            "platform": args.platform,
+            "platforms": args.platforms,
+            "model_size": args.model_size,
+            "language": args.language,
+            "hw": args.hw,
+        }.items()
+        if v is not None
+    }
+    return run_job(args.job, args.dir, params)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

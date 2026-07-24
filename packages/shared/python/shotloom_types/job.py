@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, confloat
 
 
 class Type(StrEnum):
+    ingest = 'ingest'
     analyze_sync = 'analyze_sync'
     analyze_asr = 'analyze_asr'
     analyze_scores = 'analyze_scores'

@@ -22,11 +22,21 @@ L'applicazione degli offset alla timeline arriva con l'edit engine (Fase 5).
 - lingua da `settings.language` del progetto; `--language auto` per autodetect
 - `vad_filter` attivo (silero integrato in faster-whisper)
 
+## Fase 4 — scoring classico + VAD
+
+`score_project` produce `analysis/shot_scores.json` (griglia 1s × cam):
+
+- **sharpness** (varianza Laplaciano), **exposure** (luma), **motion** (diff frame) sui frame dei proxy, decodificati via `shotloom_media.frames` (niente FFmpeg qui)
+- **speech**: VAD silero integrato in faster-whisper (ONNX, CPU — niente torch) + frazione di parlato per bucket
+- `recommended_camera_id` per bucket: composite 0.5·speech + 0.3·sharpness + 0.2·exposure (documentato, debug ispezionabile — NFR7)
+- `face` e `vlm` restano null (Fase 8, solo sui candidati)
+
 ## CLI
 
 ```bash
 shotloom analysis sync <project_dir> [--max-lag-s 10]
 shotloom analysis asr <project_dir> [--model large-v3] [--language it|auto]
+shotloom analysis scores <project_dir> [--bucket-ms 1000]
 ```
 
 ## Test

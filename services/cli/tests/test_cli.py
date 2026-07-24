@@ -87,3 +87,58 @@ def test_analysis_asr_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     assert saved["language"] == "it"
     assert saved["segments"][0]["text"] == "Ciao"
     assert (tmp_path / "analysis" / "transcript.srt").is_file()
+
+
+def _write_analysis_artifacts(project_dir: Path) -> None:
+    (project_dir / "analysis").mkdir(parents=True, exist_ok=True)
+    (project_dir / "analysis" / "sync.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "ref_camera_id": "cam_a",
+                "offsets_ms": {"cam_a": 0, "cam_b": -412},
+                "confidence": {"cam_b": 0.95},
+                "method": "audio_xcorr",
+            }
+        ),
+        encoding="utf-8",
+    )
+    buckets = []
+    for i in range(10):
+        rec = "cam_b" if i < 5 else "cam_a"
+        buckets.append(
+            {
+                "index": i,
+                "start_ms": i * 1000,
+                "scores": {
+                    cid: {
+                        "speech": 1.0 if rec == cid else 0.0,
+                        "sharpness": 0.8,
+                        "exposure": 0.8,
+                    }
+                    for cid in ("cam_a", "cam_b")
+                },
+                "recommended_camera_id": rec,
+            }
+        )
+    (project_dir / "analysis" / "shot_scores.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "bucket_ms": 1000,
+                "camera_ids": ["cam_a", "cam_b"],
+                "buckets": buckets,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_edit_build_cli(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+    _write_analysis_artifacts(tmp_path)
+    assert main(["edit", "build", str(tmp_path)]) == 0
+    saved = json.loads((tmp_path / "timeline" / "edit_youtube.json").read_text(encoding="utf-8"))
+    program = next(t for t in saved["tracks"] if t["role"] == "program")
+    assert len(program["clips"]) == 2
+    assert (tmp_path / "timeline" / "edit_youtube.otio").is_file()

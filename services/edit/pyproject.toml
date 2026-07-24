@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Shotloom edit: motore di montaggio + profili piattaforma + caption (Fase 5)"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "opentimelineio>=0.18",
     "shotloom-types",
 ]
 

@@ -1,11 +1,16 @@
-"""Helper su project.json condivisi dentro analysis (load + cam ref)."""
+"""Helper scritti a mano attorno ai tipi generati (NON rigenerati dal codegen).
+
+Punto unico per: lettura di project.json, scelta della cam ref, scritture JSON
+atomiche (regola anti-sporcizia #6).
+"""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
-from shotloom_types.project import Camera, Project, Role
+from .project import Camera, Project, Role
 
 
 def load_project(project_dir: Path | str) -> Project:
@@ -23,3 +28,11 @@ def ref_camera(project: Project) -> Camera:
     if ref is None:
         raise ValueError("nessuna camera nel progetto")
     return ref
+
+
+def atomic_write_json(path: Path | str, payload: Any) -> None:
+    """Scrive JSON su file temporaneo e rinomina: niente file tronchi dopo un crash."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(path)

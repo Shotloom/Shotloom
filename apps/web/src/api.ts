@@ -1,0 +1,142 @@
+import type { Job } from "../../../packages/shared/typescript/job";
+import type { Camera, Project } from "../../../packages/shared/typescript/project";
+import type { Timeline } from "../../../packages/shared/typescript/timeline";
+
+const TOKEN_KEY = "shotloom_token";
+
+export function getToken(): string {
+  return localStorage.getItem(TOKEN_KEY) ?? "";
+}
+
+export function setToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    detail: string
+  ) {
+    super(detail);
+  }
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(path, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${getToken()}`,
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+    },
+  });
+  if (!resp.ok) {
+    throw new ApiError(resp.status, await resp.text());
+  }
+  return (await resp.json()) as T;
+}
+
+export const api = {
+  status: () => req<{ status: string }>("/v1/status"),
+  createProject: (dir: string, name?: string) =>
+    req<{ id: string; dir: string; name: string }>("/v1/projects", {
+      method: "POST",
+      body: JSON.stringify({ dir, name }),
+    }),
+  getProject: (id: string) =>
+    req<{ id: string; dir: string; project: Project }>(`/v1/projects/${id}`),
+  importFiles: (id: string, files: string[]) =>
+    req<{ cameras: Camera[] }>(`/v1/projects/${id}/import`, {
+      method: "POST",
+      body: JSON.stringify({ files }),
+    }),
+  startJob: (id: string, type: string, params: Record<string, string> = {}) =>
+    req<Job>(`/v1/projects/${id}/jobs`, {
+      method: "POST",
+      body: JSON.stringify({ type, params }),
+    }),
+  getTimeline: (id: string, platform: string) =>
+    req<Timeline>(`/v1/projects/${id}/timeline/${platform}`),
+  putTimeline: (id: string, platform: string, timeline: Timeline) =>
+    req<{ status: string }>(`/v1/projects/${id}/timeline/${platform}`, {
+      method: "PUT",
+      body: JSON.stringify(timeline),
+    }),
+  export: (id: string, platform: string) =>
+    req<Job>(`/v1/projects/${id}/export`, {
+      method: "POST",
+      body: JSON.stringify({ platform }),
+    }),
+};
+
+/** <video>/<a> non mandano header: fetch con Authorization → Blob → object URL. */
+export async function fetchArtifactBlob(projectId: string, relpath: string): Promise<Blob> {
+  const resp = await fetch(`/v1/projects/${projectId}/artifacts/${relpath}`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (!resp.ok) throw new ApiError(resp.status, await resp.text());
+  return resp.blob();
+}
+
+/** Esistenza artifact senza scaricarlo (HEAD). */
+export async function artifactExists(projectId: string, relpath: string): Promise<boolean> {
+  const resp = await fetch(`/v1/projects/${projectId}/artifacts/${relpath}`, {
+    method: "HEAD",
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  return resp.ok;
+}
+
+export async function fetchArtifactJson<T>(projectId: string, relpath: string): Promise<T> {
+  const blob = await fetchArtifactBlob(projectId, relpath);
+  return JSON.parse(await blob.text()) as T;
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Upload multipart con progress (XMLHttpRequest: fetch non la espone). */
+export function uploadFiles(
+  projectId: string,
+  files: File[],
+  onProgress: (pct: number) => void
+): Promise<{ files: string[] }> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    for (const f of files) form.append("files", f);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/v1/projects/${projectId}/import-upload`);
+    xhr.setRequestHeader("Authorization", `Bearer ${getToken()}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText) as { files: string[] });
+      } else {
+        reject(new ApiError(xhr.status, xhr.responseText));
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, "errore di rete durante l'upload"));
+    xhr.send(form);
+  });
+}
+
+export type JobEventHandler = (event: string, job: Job) => void;
+
+/** Segue un job via WS fino a completed/failed. Ritorna la funzione di chiusura. */
+export function watchJob(jobId: string, onEvent: JobEventHandler): () => void {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/v1/ws/jobs/${jobId}?token=${getToken()}`);
+  ws.onmessage = (ev: MessageEvent<string>) => {
+    const msg = JSON.parse(ev.data) as { event: string; job: Job };
+    onEvent(msg.event, msg.job);
+    if (msg.event === "completed" || msg.event === "failed") ws.close();
+  };
+  return () => ws.close();
+}
