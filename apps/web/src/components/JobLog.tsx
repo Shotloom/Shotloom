@@ -1,11 +1,18 @@
-export type JobState = { status: string; progress: number; error?: string | null };
+export type JobState = {
+  status: string;
+  progress: number;
+  error?: string | null;
+  message?: string | null;
+};
 
 const JOB_DESCRIPTIONS: Record<string, string> = {
   ingest: "Copia le clip nel progetto e prepara proxy/audio",
   analyze_sync: "Allinea le camere via audio",
   analyze_asr: "Trascrive il parlato (whisper)",
   analyze_scores: "Valuta inquadrature e parlato",
+  analyze_vlm: "Affina la scelta camera (AI visione)",
   build_edit: "Genera il rough cut AI",
+  caption: "Genera i testi dei post",
   export: "Renderizza l'MP4 finale",
 };
 
@@ -21,8 +28,14 @@ export function JobLog({ jobs }: { jobs: Record<string, JobState> }) {
             <b>{type}</b>
             <span className={j.status === "failed" ? "error" : "muted"}>{j.status}</span>
           </div>
-          <small className="hint">{JOB_DESCRIPTIONS[type] ?? type}</small>
-          <progress value={j.progress} max={1} />
+          <small className="hint">
+            {j.status === "running" && j.message ? j.message : (JOB_DESCRIPTIONS[type] ?? type)}
+          </small>
+          {j.status === "running" && j.progress === 0 ? (
+            <progress />
+          ) : (
+            <progress value={j.progress} max={1} />
+          )}
           {j.error && <p className="error">{j.error.slice(0, 300)}</p>}
         </div>
       ))}

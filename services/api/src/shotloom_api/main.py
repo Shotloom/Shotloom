@@ -109,6 +109,24 @@ def v1_status() -> dict[str, str]:
     return {"status": "ok", "version": app.version}
 
 
+def _has_module(name: str) -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec(name) is not None
+
+
+@app.get("/v1/capabilities", dependencies=[Depends(require_token)])
+def capabilities() -> dict[str, bool]:
+    """Cosa può fare questo runtime (#22): l'API sta su anche senza LLM.
+
+    La UI usa questi flag per marcare VLM/caption come "non disponibili" invece di
+    far cliccare un job che fallirà. faster-whisper è dipendenza dura; VLM e caption
+    richiedono l'extra opzionale llama-cpp-python.
+    """
+    llama = _has_module("llama_cpp")
+    return {"asr": _has_module("faster_whisper"), "vlm": llama, "caption": llama}
+
+
 @app.post("/v1/projects", dependencies=[Depends(require_token)])
 def create_project_ep(body: CreateProjectRequest) -> dict[str, Any]:
     project = registry.register(body.dir, body.name)

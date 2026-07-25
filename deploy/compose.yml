@@ -17,6 +17,10 @@ services:
       SHOTLOOM_TOKEN: ${SHOTLOOM_TOKEN:-}
       SHOTLOOM_MODELS_DIR: /models
       SHOTLOOM_PROJECTS_DIR: /projects
+      # path GGUF (first-class, non più patch a mano): dopo `shotloom models pull` in /models
+      SHOTLOOM_CAPTION_MODEL: ${SHOTLOOM_CAPTION_MODEL:-}
+      SHOTLOOM_VLM_MODEL: ${SHOTLOOM_VLM_MODEL:-}
+      SHOTLOOM_VLM_CLIP: ${SHOTLOOM_VLM_CLIP:-}
     volumes:
       - models:/models
       - ${SHOTLOOM_PROJECTS_DIR:-~/ShotloomProjects}:/projects

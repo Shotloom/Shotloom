@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import threading
+import time
 import traceback
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -27,6 +29,20 @@ from shotloom_types.io import atomic_write_json
 from shotloom_types.job import Job, Status
 
 JobFunc = Callable[[Path, dict[str, str]], Any]
+
+HEARTBEAT_S = 2.0  # ogni quanto il worker scrive un "sono vivo" sul file job (#9)
+
+# messaggio di fase per tipo di job: dà un segno di vita anche senza progress numerico
+PHASE_MSG: dict[str, str] = {
+    "ingest": "import clip",
+    "analyze_sync": "sincronizzazione audio",
+    "analyze_asr": "trascrizione",
+    "analyze_scores": "scoring inquadrature",
+    "analyze_vlm": "analisi VLM",
+    "build_edit": "montaggio",
+    "caption": "generazione caption",
+    "export": "export video",
+}
 
 
 def _asr(project_dir: Path, params: dict[str, str]) -> None:
@@ -87,11 +103,31 @@ JOB_FUNCS: dict[str, JobFunc] = {
 }
 
 
+def _heartbeat_loop(job: Job, job_path: Path, phase: str, stop: threading.Event) -> None:
+    """Aggiorna `message` con fase + secondi trascorsi finché il job lavora (#9).
+
+    Unico writer del file durante il lavoro (il thread principale è dentro `func`);
+    viene fermato e joinato PRIMA della scrittura finale → nessuna race sull'esito.
+    """
+    start = time.monotonic()
+    while not stop.wait(HEARTBEAT_S):
+        job.message = f"{phase} — {int(time.monotonic() - start)}s"
+        try:
+            atomic_write_json(job_path, job.model_dump(mode="json"))
+        except OSError:
+            pass
+
+
 def run_job(job_path: Path, project_dir: Path, params: dict[str, str]) -> int:
     job = Job.model_validate(json.loads(job_path.read_text(encoding="utf-8")))
+    phase = PHASE_MSG.get(job.type.value, "in corso")
     job.status = Status.running
-    job.message = "avvio"
+    job.message = phase
     atomic_write_json(job_path, job.model_dump(mode="json"))
+
+    stop = threading.Event()
+    beat = threading.Thread(target=_heartbeat_loop, args=(job, job_path, phase, stop), daemon=True)
+    beat.start()
     try:
         func = JOB_FUNCS.get(job.type.value)
         if func is None:
@@ -103,6 +139,9 @@ def run_job(job_path: Path, project_dir: Path, params: dict[str, str]) -> int:
     except Exception as exc:
         job.status = Status.failed
         job.error = f"{exc}\n{traceback.format_exc(limit=3)}"
+    finally:
+        stop.set()
+        beat.join(timeout=3.0)
     job.finished_at = datetime.now(UTC)
     atomic_write_json(job_path, job.model_dump(mode="json"))
     return 0 if job.status == Status.succeeded else 1

@@ -228,7 +228,10 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
 
   function trackJob(type: string, job: Job, onDone?: () => void) {
     watchJob(job.id, (event, j) => {
-      setJobs((s) => ({ ...s, [type]: { status: j.status, progress: j.progress, error: j.error } }));
+      setJobs((s) => ({
+        ...s,
+        [type]: { status: j.status, progress: j.progress, error: j.error, message: j.message },
+      }));
       if (event === "completed") {
         setBusy(false);
         void refresh();

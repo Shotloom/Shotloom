@@ -36,6 +36,16 @@ def test_auth_required(client: TestClient) -> None:
     assert client.get("/health").status_code == 200  # aperto
 
 
+def test_capabilities(client: TestClient) -> None:
+    """#22: l'API dichiara cosa può fare (l'app sta su anche senza LLM)."""
+    resp = client.get("/v1/capabilities", headers=AUTH)
+    assert resp.status_code == 200
+    caps = resp.json()
+    assert set(caps) == {"asr", "vlm", "caption"}
+    assert caps["asr"] is True  # faster-whisper è dipendenza dura
+    assert caps["vlm"] == caps["caption"]  # entrambi guidati dall'extra llama-cpp-python
+
+
 def test_create_and_get_project(client: TestClient, tmp_path: Path) -> None:
     project_id = _register(client, tmp_path / "proj")
     resp = client.get(f"/v1/projects/{project_id}", headers=AUTH)
@@ -259,3 +269,48 @@ def test_artifacts(client: TestClient, tmp_path: Path) -> None:
         ).status_code
         == 404
     )
+
+
+def test_artifact_head(client: TestClient, tmp_path: Path) -> None:
+    """#8: HEAD sugli artifact deve rispondere (200 se esiste, 404 se no)."""
+    project_id = _register(client, tmp_path / "proj")
+    proxy = tmp_path / "proj" / "proxy" / "cam_a.mp4"
+    proxy.parent.mkdir(parents=True, exist_ok=True)
+    proxy.write_bytes(b"\x00" * 64)
+    ok = client.head(f"/v1/projects/{project_id}/artifacts/proxy/cam_a.mp4", headers=AUTH)
+    assert ok.status_code == 200
+    missing = client.head(f"/v1/projects/{project_id}/artifacts/proxy/nope.mp4", headers=AUTH)
+    assert missing.status_code == 404
+
+
+def test_subprocess_redirects_stderr_to_log(tmp_path: Path) -> None:
+    """#10: lo stderr del worker va su jobs/{id}.log (file), non su una PIPE non drenata.
+
+    Con PIPE non drenata llama-cpp riempie il buffer e il worker si blocca; qui un job
+    che fallisce nel worker deve comunque terminare e lasciare il file .log accanto al job.
+    """
+    import asyncio
+    import uuid
+
+    from shotloom_api.jobs import JobManager, read_job
+    from shotloom_types.job import Status
+
+    proj = tmp_path / "proj"
+    (proj / "jobs").mkdir(parents=True)
+
+    async def run() -> str:
+        mgr = JobManager(use_subprocess=True, poll_s=0.05)
+        mgr.start()
+        # analyze_sync senza project.json → il worker fallisce (non deve impiccarsi)
+        job = mgr.create(proj, str(uuid.uuid4()), "analyze_sync", {})
+        for _ in range(200):
+            status = read_job(proj / "jobs" / f"{job.id}.json").status
+            if status in (Status.succeeded, Status.failed, Status.cancelled):
+                break
+            await asyncio.sleep(0.05)
+        await mgr.stop()
+        return str(job.id)
+
+    job_id = asyncio.run(run())
+    assert (proj / "jobs" / f"{job_id}.log").is_file()  # stderr su file (#10), non PIPE
+    assert read_job(proj / "jobs" / f"{job_id}.json").status == Status.failed

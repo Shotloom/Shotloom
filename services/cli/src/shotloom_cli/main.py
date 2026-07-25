@@ -239,7 +239,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--tier",
         choices=["baseline", "quality"],
         default="baseline",
-        help="baseline (caption 7B Q3 single-file + VLM 7B, ~32GB) o quality (caption 72B Q4 shards, ~128GB)",
+        help="baseline (7B, ~32GB) o quality (caption 72B Q4, GPU o ~128GB RAM)",
     )
     pull_p.add_argument(
         "--only", default=None, help="domini separati da virgola (default: caption,vlm)"

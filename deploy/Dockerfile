@@ -15,8 +15,10 @@ RUN pnpm --filter @shotloom/web build
 # --- Stage 2: runtime Python + FFmpeg -----------------------------------------
 FROM python:3.12-slim
 
+# ffmpeg + curl (healthcheck) + toolchain build per llama-cpp-python (#22: senza
+# build-essential/cmake l'install degli extra LLM falliva sul server)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg curl \
+    && apt-get install -y --no-install-recommends ffmpeg curl build-essential cmake git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
@@ -28,6 +30,15 @@ COPY packages ./packages
 COPY scripts ./scripts
 
 RUN uv sync --locked --no-dev --all-packages
+
+# VLM + caption (llama-cpp-python): opt-in, bakati nell'immagine così sopravvivono al
+# `compose up --build` / recreate (#22) invece del pip manuale che spariva. Compila da
+# sorgente (serve la toolchain sopra); per CPU-only si può usare il wheel index prebuilt.
+# Attivare con:  docker build --build-arg WITH_LLM=1 ...
+ARG WITH_LLM=0
+RUN if [ "$WITH_LLM" = "1" ]; then \
+      uv pip install --python .venv "llama-cpp-python>=0.3.0"; \
+    fi
 
 # la build statica della UI servita da services/api (default SHOTLOOM_WEB_DIST=apps/web/dist)
 COPY --from=web /web/apps/web/dist ./apps/web/dist
