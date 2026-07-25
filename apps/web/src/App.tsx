@@ -369,6 +369,47 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       });
   }
 
+  // un solo job, atteso fino a completed/failed (per la pipeline guidata #7)
+  function runStep(type: string): Promise<void> {
+    setJobs((s) => ({ ...s, [type]: { status: "queued", progress: 0 } }));
+    return api.startJob(id, type).then(
+      (job) =>
+        new Promise<void>((resolve, reject) => {
+          watchJob(job.id, (event, j) => {
+            setJobs((s) => ({
+              ...s,
+              [type]: {
+                status: j.status,
+                progress: j.progress,
+                error: j.error,
+                message: j.message,
+              },
+            }));
+            if (event === "completed") resolve();
+            if (event === "failed") reject(new Error(j.error ?? `${type} fallito`));
+          });
+        })
+    );
+  }
+
+  // flusso Analizza guidato (#7): Sync -> ASR -> Scores -> rough cut, in ordine
+  async function runPipeline() {
+    setBusy(true);
+    setError(null);
+    try {
+      for (const type of ["analyze_sync", "analyze_asr", "analyze_scores", "build_edit"]) {
+        await runStep(type);
+      }
+      await refresh();
+      await refreshFlags();
+      await loadTimeline();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function runExport() {
     setBusy(true);
     setExportsReady(false);
@@ -501,21 +542,38 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           onMode={setPreviewMode}
         />
         <div className="pipeline-card">
-          {PIPELINE.map((p) => {
-            const unavailable = p.type === "analyze_vlm" && !caps.vlm;
-            return (
-              <button
-                key={p.type}
-                className="pipeline-btn"
-                onClick={() => runJob(p.type)}
-                disabled={busy || cams.length === 0 || unavailable}
-                title={unavailable ? "VLM non disponibile: manca llama-cpp / il modello sul server" : undefined}
-              >
-                <b>{p.label}</b>
-                <small>{unavailable ? "non disponibile su questo server" : p.desc}</small>
-              </button>
-            );
-          })}
+          <button
+            className="pipeline-run"
+            onClick={() => void runPipeline()}
+            disabled={busy || cams.length === 0}
+          >
+            <b>▶ Analizza e monta</b>
+            <small>Sync → ASR → Scores → rough cut, in ordine</small>
+          </button>
+          <details className="pipeline-steps">
+            <summary>Passi singoli (avanzato)</summary>
+            <div className="pipeline-grid">
+              {PIPELINE.map((p) => {
+                const unavailable = p.type === "analyze_vlm" && !caps.vlm;
+                return (
+                  <button
+                    key={p.type}
+                    className="pipeline-btn"
+                    onClick={() => runJob(p.type)}
+                    disabled={busy || cams.length === 0 || unavailable}
+                    title={
+                      unavailable
+                        ? "VLM non disponibile: manca llama-cpp / il modello sul server"
+                        : undefined
+                    }
+                  >
+                    <b>{p.label}</b>
+                    <small>{unavailable ? "non disponibile su questo server" : p.desc}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </details>
         </div>
       </main>
 
