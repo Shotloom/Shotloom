@@ -137,3 +137,15 @@ def test_shipped_manifest_is_valid() -> None:
     entries = models.resolve_entries(manifest, ["caption", "vlm"], "baseline")
     assert len(entries) >= 2
     assert all({"repo", "file", "revision", "dest"} <= set(e) for e in entries)
+    # HF ha spezzato il Q4_K_M 7B in 2 shard: baseline usa un file singolo (Q3).
+    caption = [e for e in entries if e["dest"].startswith("caption/")]
+    assert len(caption) == 1
+    assert caption[0]["file"] == "qwen2.5-7b-instruct-q3_k_m.gguf"
+    assert "00001-of-" not in caption[0]["file"]
+
+
+def test_shipped_manifest_quality_caption_is_sharded() -> None:
+    manifest = models.load_manifest()
+    entries = models.resolve_entries(manifest, ["caption"], "quality")
+    assert len(entries) == 2
+    assert all("0000" in e["file"] for e in entries)

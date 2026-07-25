@@ -34,18 +34,19 @@ a ogni push). I modelli vivono nel **volume** `models:` montato e si scaricano u
 
 ```bash
 shotloom models list                       # cosa c'è nel manifest
-shotloom models pull --tier baseline       # 7B (macchina da 32 GB)
-shotloom models pull --tier quality        # 70B caption (128 GB RAM / GPU grossa)
-# in Docker: docker compose run --rm api shotloom models pull --tier quality
+shotloom models pull --tier baseline       # caption Q3_K_M single-file + VLM 7B Q4 (macchina ~32 GB)
+shotloom models pull --tier quality        # caption 72B Q4 (2 shard, 128 GB RAM / GPU grossa)
+# in Docker:
+#   docker compose exec api uv run --no-sync --package shotloom-cli shotloom models pull --tier baseline
 ```
 
 `pull` scarica nel `SHOTLOOM_MODELS_DIR` (volume `/models` in Docker), verifica lo
 sha256, riprende i download interrotti e salta i file già presenti e validi. Whisper
 (ASR) si scarica da solo al primo uso: non è nel `pull`.
 
-> **Tier** (in `services/cli/src/shotloom_cli/models.manifest.json`): `baseline` = modelli
-> 7B per la macchina base; `quality` = caption 70B per chi ha 128 GB di RAM o una GPU
-> grossa. Il VLM resta 7B anche in `quality` (compito stretto, costo per-immagine).
+> **Tier** (in `services/cli/src/shotloom_cli/models.manifest.json`): `baseline` = caption
+> **Qwen2.5-7B Q3_K_M** (un solo file; il Q4 ufficiale è spezzato in 2 shard su HF) + VLM 7B Q4;
+> `quality` = caption 72B Q4 (2 shard). Il VLM resta 7B anche in `quality`.
 > Gli `sha256` sono `null`: vengono fissati al primo download — riempili e committa per
 > un pinning forte, e verifica repo/file su Hugging Face prima della produzione.
 
@@ -75,8 +76,8 @@ Memoria stimata per modello (Q4/int8):
 | Whisper large-v3 int8 | ~3–4 GB | ~2–3 GB | ~1.5 GB |
 | Silero-VAD | < 0.5 GB | — | ~10 MB |
 | Qwen2.5-VL 7B Q4 (VLM, `baseline`+`quality`) | ~6–8 GB | ~6–8 GB | ~5 GB + mmproj ~1 GB |
-| Qwen2.5 7B Q4 (caption `baseline`) | ~5–6 GB | ~5–6 GB | ~4.5 GB |
-| **Qwen2.5 72B Q4 (caption `quality`)** ⭐ | ~45–50 GB | ~45–50 GB | ~47 GB |
+| Qwen2.5 7B Q3 (caption `baseline`) | ~4–5 GB | ~4–5 GB | ~3.8 GB |
+| **Qwen2.5 72B Q4 (caption `quality`)** ⭐ | ~45–50 GB | ~45–50 GB | ~47 GB (2 shard) |
 | Qwen2.5 14B Q4 (caption, opz.) | ~9–10 GB | ~9–10 GB | ~9 GB |
 
 ### Opzione A — solo CPU (economica, lenta) ✅ funziona

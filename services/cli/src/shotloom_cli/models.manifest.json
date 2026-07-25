@@ -10,13 +10,14 @@
     "tiers": {
       "baseline": [
         {
-          "name": "qwen2.5-7b-instruct-q4",
+          "name": "qwen2.5-7b-instruct-q3_k_m",
           "role": "weights",
           "repo": "Qwen/Qwen2.5-7B-Instruct-GGUF",
-          "file": "qwen2.5-7b-instruct-q4_k_m.gguf",
+          "file": "qwen2.5-7b-instruct-q3_k_m.gguf",
           "revision": "main",
           "sha256": null,
-          "dest": "caption/qwen2.5-7b-instruct-q4_k_m.gguf"
+          "dest": "caption/qwen2.5-7b-instruct-q3_k_m.gguf",
+          "note": "Single-file Q3_K_M (~3.8GB). Official Q4_K_M is now split into 2 shards; Q3 keeps baseline pull simple."
         }
       ],
       "quality": [

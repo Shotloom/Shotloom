@@ -198,8 +198,10 @@ def export_ep(project_id: str, body: ExportRequest) -> dict[str, Any]:
     return job.model_dump(mode="json")
 
 
-@app.get(
-    "/v1/projects/{project_id}/artifacts/{relpath:path}", dependencies=[Depends(require_token)]
+@app.api_route(
+    "/v1/projects/{project_id}/artifacts/{relpath:path}",
+    methods=["GET", "HEAD"],
+    dependencies=[Depends(require_token)],
 )
 def artifact(project_id: str, relpath: str) -> FileResponse:
     project_dir = _project_dir(project_id)

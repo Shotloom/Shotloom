@@ -77,13 +77,15 @@ export async function fetchArtifactBlob(projectId: string, relpath: string): Pro
   return resp.blob();
 }
 
-/** Esistenza artifact senza scaricarlo (HEAD). */
+/** Esistenza artifact senza scaricare tutto (Range 0-0: HEAD sull'API non e registrato → 404). */
 export async function artifactExists(projectId: string, relpath: string): Promise<boolean> {
   const resp = await fetch(`/v1/projects/${projectId}/artifacts/${relpath}`, {
-    method: "HEAD",
-    headers: { Authorization: `Bearer ${getToken()}` },
+    headers: {
+      Authorization: `Bearer ${getToken()}`,
+      Range: "bytes=0-0",
+    },
   });
-  return resp.ok;
+  return resp.ok || resp.status === 206;
 }
 
 export async function fetchArtifactJson<T>(projectId: string, relpath: string): Promise<T> {

@@ -182,6 +182,11 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     void refreshFlags();
   }, [refreshFlags]);
 
+  // export gia su disco (anche dopo refresh): mostra download, non solo a fine job in sessione
+  useEffect(() => {
+    if (flags.exported) setExportsReady(true);
+  }, [flags.exported]);
+
   // preview proxy della prima cam (blob: <video> non manda Authorization)
   useEffect(() => {
     const cam = project?.cameras[0];
@@ -445,17 +450,25 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           )}
           {exportsReady && (
             <div className="download-row">
-              <button className="ghost" onClick={() => download(`exports/${platform}.mp4`, `${platform}.mp4`)}>
-                MP4
-              </button>
-              <button className="ghost" onClick={() => download(`exports/${platform}.srt`, `${platform}.srt`)}>
-                SRT
+              <button
+                type="button"
+                onClick={() => download(`exports/${platform}.mp4`, `${platform}.mp4`)}
+              >
+                Scarica MP4 {platform}
               </button>
               <button
+                type="button"
+                className="ghost"
+                onClick={() => download(`exports/${platform}.srt`, `${platform}.srt`)}
+              >
+                Scarica SRT
+              </button>
+              <button
+                type="button"
                 className="ghost"
                 onClick={() => download(`exports/${platform}.caption.txt`, `${platform}.caption.txt`)}
               >
-                Caption
+                Scarica caption
               </button>
             </div>
           )}

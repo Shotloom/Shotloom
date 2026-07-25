@@ -98,32 +98,43 @@ class JobManager:
         self, project_dir: Path, job_path: Path, params: dict[str, str]
     ) -> None:
         param_args = [f"--{k}={v}" for k, v in params.items()]
-        proc = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            "shotloom_api.job_worker",
-            "--job",
-            str(job_path),
-            "--dir",
-            str(project_dir),
-            *param_args,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        while True:
-            try:
-                await asyncio.wait_for(asyncio.shield(proc.wait()), timeout=self.poll_s)
-                break
-            except TimeoutError:
-                await self._broadcast(job_path, final=False)
+        # stderr su file: con PIPE non drenata llama-cpp riempie il buffer (~64KB)
+        # e il worker si blocca su write (wchan sock_alloc_send_pskb) — job "running" fantasma.
+        log_path = job_path.with_suffix(".log")
+        log_f = log_path.open("wb")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "shotloom_api.job_worker",
+                "--job",
+                str(job_path),
+                "--dir",
+                str(project_dir),
+                *param_args,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=log_f,
+            )
+            while True:
+                try:
+                    await asyncio.wait_for(asyncio.shield(proc.wait()), timeout=self.poll_s)
+                    break
+                except TimeoutError:
+                    await self._broadcast(job_path, final=False)
+        finally:
+            log_f.close()
         if proc.returncode != 0:
             job = read_job(job_path)
             # worker morto prima di scrivere un esito (crash, o argparse che rifiuta
             # gli argomenti prima ancora di passare a running): non resti appeso a queued
             if job.status not in (Status.succeeded, Status.failed, Status.cancelled):
                 job.status = Status.failed
-                err = (await proc.stderr.read()).decode(errors="replace") if proc.stderr else ""
-                job.error = f"worker terminato (rc={proc.returncode}): {err[-500:]}"
+                err = ""
+                try:
+                    err = log_path.read_text(encoding="utf-8", errors="replace")[-500:]
+                except OSError:
+                    pass
+                job.error = f"worker terminato (rc={proc.returncode}): {err}"
                 job.finished_at = datetime.now(UTC)
                 atomic_write_json(job_path, job.model_dump(mode="json"))
 
