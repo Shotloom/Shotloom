@@ -465,6 +465,16 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       .catch(() => setBusy(false));
   }
 
+  // rigenera il montaggio AI da zero ignorando i clip bloccati (#25)
+  function runReset() {
+    setBusy(true);
+    setJobs((s) => ({ ...s, build_edit: { status: "queued", progress: 0 } }));
+    api
+      .startJob(id, "build_edit", { reset: "1" })
+      .then((job) => trackJob("build_edit", job, () => void loadTimeline()))
+      .catch(() => setBusy(false));
+  }
+
   // click su una clip o sul righello → sposta il playhead della preview montaggio (#7).
   // Nel montaggio (export mp4) il tempo video coincide col tempo timeline.
   function seekTo(ms: number) {
@@ -732,7 +742,18 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           <button onClick={() => void saveTimeline()} disabled={!dirty}>
             Salva override
           </button>
+          <button
+            className="ghost"
+            onClick={runReset}
+            disabled={busy || !program}
+            title="Rigenera il montaggio AI da zero, ignorando i clip bloccati 🔒"
+          >
+            ↻ Rigenera da zero
+          </button>
           {dirty && <span className="hint">modifiche non salvate</span>}
+          {!dirty && program && (
+            <span className="hint">i clip 🔒 sopravvivono a «Analizza e monta»</span>
+          )}
         </div>
       </section>
 

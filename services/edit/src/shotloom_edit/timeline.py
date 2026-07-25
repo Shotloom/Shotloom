@@ -270,9 +270,12 @@ def build_timeline(
 
 
 def build_timelines(
-    project_dir: Path | str, platforms: list[str] | None = None
+    project_dir: Path | str, platforms: list[str] | None = None, *, reset: bool = False
 ) -> dict[str, Timeline]:
-    """Costruisce e scrive timeline/edit_<platform>.json (+ .otio) per ogni piattaforma."""
+    """Costruisce e scrive timeline/edit_<platform>.json (+ .otio) per ogni piattaforma.
+
+    `reset=True`: rigenera da zero ignorando i clip bloccati (#25); default: li preserva.
+    """
     project_dir = Path(project_dir)
     project = load_project(project_dir)
     analysis = project_dir / "analysis"
@@ -289,8 +292,9 @@ def build_timelines(
     media_paths = {c.id: c.path for c in project.cameras}
     result: dict[str, Timeline] = {}
     for name in names:
-        # preserva i clip che l'utente ha bloccato nella timeline precedente (PLAN §12)
-        locked = _locked_program_clips(out_dir / f"edit_{name}.json")
+        # preserva i clip che l'utente ha bloccato nella timeline precedente (PLAN §12),
+        # a meno di un reset esplicito (#25)
+        locked = [] if reset else _locked_program_clips(out_dir / f"edit_{name}.json")
         timeline = build_timeline(project, sync, scores, PROFILES[name], locked_clips=locked)
         atomic_write_json(
             out_dir / f"edit_{name}.json",

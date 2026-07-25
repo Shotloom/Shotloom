@@ -209,6 +209,13 @@ def test_build_timelines_preserves_locked_across_rebuild(tmp_path: Path) -> None
     assert first.camera_id == "cam_a"
     assert first.meta and first.meta.user_locked is True
 
+    # reset (#25): rigenera da zero ignorando i lock → torna la scelta AI (cam_b) non locked
+    build_timelines(tmp_path, ["youtube"], reset=True)
+    tl3 = Timeline.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    reset_first = next(t for t in tl3.tracks if t.role == Role.program).clips[0]
+    assert reset_first.camera_id == "cam_b"
+    assert not (reset_first.meta and reset_first.meta.user_locked)
+
 
 def test_build_timelines_writes_files(tmp_path: Path) -> None:
     (tmp_path / "analysis").mkdir()

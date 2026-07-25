@@ -55,7 +55,11 @@ def _asr(project_dir: Path, params: dict[str, str]) -> None:
 
 def _build_edit(project_dir: Path, params: dict[str, str]) -> None:
     platforms = params.get("platforms")
-    build_timelines(project_dir, platforms.split(",") if platforms else None)
+    build_timelines(
+        project_dir,
+        platforms.split(",") if platforms else None,
+        reset=params.get("reset") == "1",
+    )
 
 
 def _export(project_dir: Path, params: dict[str, str]) -> None:
@@ -159,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hw", default="0")
     parser.add_argument("--margin", default=None)
     parser.add_argument("--max_candidates", default=None)
+    parser.add_argument("--reset", default=None)
     args = parser.parse_args(argv)
     params = {
         k: v
@@ -171,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
             "hw": args.hw,
             "margin": args.margin,
             "max_candidates": args.max_candidates,
+            "reset": args.reset,
         }.items()
         if v is not None
     }
