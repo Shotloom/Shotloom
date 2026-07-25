@@ -255,6 +255,8 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [captionReady, setCaptionReady] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [flags, setFlags] = useState({ analyzed: false, timeline: false, exported: false });
+  // cosa sa fare questo server (#22/#29): VLM/caption disabilitati se manca l'LLM
+  const [caps, setCaps] = useState({ asr: true, vlm: true, caption: true });
   const videoRef = useRef<string | null>(null);
   const syncRef = useRef<Record<string, number> | null>(null);
 
@@ -262,6 +264,10 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     const resp = await api.getProject(id);
     setProject(resp.project);
   }, [id]);
+
+  useEffect(() => {
+    api.capabilities().then(setCaps).catch(() => undefined);
+  }, []);
 
   const refreshFlags = useCallback(async () => {
     const [syncOk, transcriptOk, scoresOk] = await Promise.all([
@@ -495,17 +501,21 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           onMode={setPreviewMode}
         />
         <div className="pipeline-card">
-          {PIPELINE.map((p) => (
-            <button
-              key={p.type}
-              className="pipeline-btn"
-              onClick={() => runJob(p.type)}
-              disabled={busy || cams.length === 0}
-            >
-              <b>{p.label}</b>
-              <small>{p.desc}</small>
-            </button>
-          ))}
+          {PIPELINE.map((p) => {
+            const unavailable = p.type === "analyze_vlm" && !caps.vlm;
+            return (
+              <button
+                key={p.type}
+                className="pipeline-btn"
+                onClick={() => runJob(p.type)}
+                disabled={busy || cams.length === 0 || unavailable}
+                title={unavailable ? "VLM non disponibile: manca llama-cpp / il modello sul server" : undefined}
+              >
+                <b>{p.label}</b>
+                <small>{unavailable ? "non disponibile su questo server" : p.desc}</small>
+              </button>
+            );
+          })}
         </div>
       </main>
 
@@ -553,8 +563,13 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           <button onClick={runExport} disabled={busy || !program}>
             Esporta {platform}
           </button>
-          <button className="ghost" onClick={runCaption} disabled={busy || cams.length === 0}>
-            Caption AI (tutte le piattaforme)
+          <button
+            className="ghost"
+            onClick={runCaption}
+            disabled={busy || cams.length === 0 || !caps.caption}
+            title={!caps.caption ? "Caption non disponibile: manca llama-cpp / il modello sul server" : undefined}
+          >
+            {caps.caption ? "Caption AI (tutte le piattaforme)" : "Caption AI (non disponibile)"}
           </button>
           {captionReady && (
             <div className="download-row">

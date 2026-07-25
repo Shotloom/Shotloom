@@ -45,6 +45,7 @@ export type ProjectSummary = {
 
 export const api = {
   status: () => req<{ status: string }>("/v1/status"),
+  capabilities: () => req<{ asr: boolean; vlm: boolean; caption: boolean }>("/v1/capabilities"),
   listProjects: () => req<{ projects: ProjectSummary[] }>("/v1/projects"),
   createProject: (dir: string, name?: string) =>
     req<{ id: string; dir: string; name: string }>("/v1/projects", {

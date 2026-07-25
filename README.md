@@ -43,15 +43,26 @@ fixtures/         Media di test
 scripts/          Bootstrap e smoke test
 ```
 
-## Quickstart (quando lo scaffold sarà pronto)
+## Quickstart
+
+Guida completa (prerequisiti, modelli, troubleshooting): **[docs/install.md](./docs/install.md)**.
 
 ```bash
-docker compose up --build                          # backend + web app su http://127.0.0.1:8765
-# GPU NVIDIA opzionale (Linux/Win-WSL2):
-docker compose -f compose.yml -f deploy/compose.gpu.yml up --build
+# Linux / macOS / WSL
+./scripts/bootstrap.sh
+# Windows (PowerShell)
+./scripts/bootstrap.ps1
 ```
 
-Vedi PLAN.md sezione 18 per i prossimi passi.
+Poi apri **http://127.0.0.1:8765**. A mano, senza script:
+
+```bash
+SHOTLOOM_AUTOTOKEN=1 docker compose -f deploy/compose.yml up -d --build --wait
+# GPU NVIDIA opzionale (Linux/Win-WSL2):
+docker compose -f deploy/compose.yml -f deploy/compose.gpu.yml up -d --build --wait
+```
+
+Modelli VLM/caption (opzionali): `docker compose -f deploy/compose.yml run --rm api shotloom models pull --tier baseline` — vedi [docs/models.md](./docs/models.md).
 
 ## Licenza
 
