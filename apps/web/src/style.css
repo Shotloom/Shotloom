@@ -345,6 +345,31 @@ button:disabled {
   min-height: 0;
 }
 
+.preview-toggle {
+  display: inline-flex;
+  align-self: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.preview-toggle button {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding: 3px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.preview-toggle button.active {
+  background: var(--border);
+  color: var(--text, inherit);
+  font-weight: 600;
+}
+
 .preview-box {
   flex: 1;
   background: #000;

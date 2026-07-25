@@ -150,6 +150,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [previewMode, setPreviewMode] = useState<"source" | "program">("source");
   const [exportsReady, setExportsReady] = useState(false);
   const [captionReady, setCaptionReady] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
@@ -182,17 +183,23 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     void refreshFlags();
   }, [refreshFlags]);
 
-  // export gia su disco (anche dopo refresh): mostra download, non solo a fine job in sessione
+  // export gia su disco (anche dopo refresh): mostra download + passa al montaggio in preview
   useEffect(() => {
-    if (flags.exported) setExportsReady(true);
-  }, [flags.exported]);
+    if (flags.exported) {
+      setExportsReady(true);
+      setPreviewMode("program"); // appena c'e un export, mostra il montaggio (#13)
+    }
+  }, [flags.exported, platform]);
 
-  // preview proxy della prima cam (blob: <video> non manda Authorization)
+  // preview: il MONTAGGIO (export mp4, con i tagli) se disponibile e scelto,
+  // altrimenti il proxy della prima cam. blob: <video> non manda Authorization
   useEffect(() => {
     const cam = project?.cameras[0];
-    if (!cam) return;
+    const showProgram = previewMode === "program" && flags.exported;
+    const rel = showProgram ? `exports/${platform}.mp4` : cam ? `proxy/${cam.id}.mp4` : null;
+    if (!rel) return;
     let alive = true;
-    fetchArtifactBlob(id, `proxy/${cam.id}.mp4`)
+    fetchArtifactBlob(id, rel)
       .then((blob) => {
         if (!alive) return;
         if (videoRef.current) URL.revokeObjectURL(videoRef.current);
@@ -204,7 +211,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     return () => {
       alive = false;
     };
-  }, [id, project]);
+  }, [id, project, previewMode, platform, flags.exported]);
 
   const loadTimeline = useCallback(async () => {
     try {
@@ -378,7 +385,15 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
 
       <main className="center-col">
         {error && <p className="error banner">{error}</p>}
-        <Preview url={videoUrl} vertical={vertical} platform={platform} hasCameras={cams.length > 0} />
+        <Preview
+          url={videoUrl}
+          vertical={vertical}
+          platform={platform}
+          hasCameras={cams.length > 0}
+          mode={previewMode}
+          programAvailable={flags.exported}
+          onMode={setPreviewMode}
+        />
         <div className="pipeline-card">
           {PIPELINE.map((p) => (
             <button

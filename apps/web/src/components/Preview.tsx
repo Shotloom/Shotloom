@@ -3,21 +3,46 @@ export function Preview({
   vertical,
   platform,
   hasCameras,
+  mode,
+  programAvailable,
+  onMode,
 }: {
   url: string | null;
   vertical: boolean;
   platform: string;
   hasCameras: boolean;
+  mode: "source" | "program";
+  programAvailable: boolean;
+  onMode: (m: "source" | "program") => void;
 }) {
+  const showingProgram = mode === "program" && programAvailable;
   return (
     <div className="preview-wrap">
-      <div className={`preview-box ${vertical ? "vertical" : ""}`}>
+      {programAvailable && (
+        <div className="preview-toggle" role="tablist" aria-label="cosa mostrare">
+          <button
+            className={mode === "source" ? "active" : ""}
+            aria-selected={mode === "source"}
+            onClick={() => onMode("source")}
+          >
+            Sorgente
+          </button>
+          <button
+            className={mode === "program" ? "active" : ""}
+            aria-selected={mode === "program"}
+            onClick={() => onMode("program")}
+          >
+            Montaggio
+          </button>
+        </div>
+      )}
+      <div className={`preview-box ${vertical && showingProgram ? "vertical" : ""}`}>
         {url ? (
           <video key={url} controls src={url} />
         ) : (
           <div className="empty">
             {hasCameras ? (
-              <p>Proxy in preparazione o mancante…</p>
+              <p>{showingProgram ? "Export in preparazione…" : "Proxy in preparazione o mancante…"}</p>
             ) : (
               <>
                 <p className="empty-title">Niente da mostrare (ancora)</p>
@@ -28,7 +53,15 @@ export function Preview({
         )}
       </div>
       <div className="preview-caption">
-        anteprima proxy · formato {vertical ? "9:16" : "16:9"} ({platform})
+        {showingProgram ? (
+          <>
+            <b>Montaggio</b> · export {platform} con i tagli · {vertical ? "9:16" : "16:9"}
+          </>
+        ) : (
+          <>
+            anteprima <b>sorgente</b> (proxy cam){programAvailable ? " — premi «Montaggio» per il risultato" : ""}
+          </>
+        )}
       </div>
     </div>
   );
