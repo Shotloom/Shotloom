@@ -48,30 +48,60 @@ def _hook_start(buckets: list[ScoreBucket], profile: PlatformProfile, bucket_ms:
     return 0
 
 
+def _best_alt(bucket: ScoreBucket, current: str, offsets: dict[str, int], t0_ms: int) -> str | None:
+    """Migliore camera diversa da `current` e già attiva a t0 (per lo stacco di varietà)."""
+    best: tuple[float, str] | None = None
+    for cam_id, scores in sorted(bucket.scores.items()):
+        if cam_id == current or t0_ms - offsets.get(cam_id, 0) < 0:
+            continue
+        value = _composite(scores)
+        if best is None or value > best[0]:
+            best = (value, cam_id)
+    return best[1] if best else None
+
+
 def _segments(
-    buckets: list[ScoreBucket], profile: PlatformProfile, bucket_ms: int, start_idx: int
+    buckets: list[ScoreBucket],
+    profile: PlatformProfile,
+    bucket_ms: int,
+    start_idx: int,
+    offsets: dict[str, int],
 ) -> list[tuple[int, int, str]]:
-    """Segmenti (t0_ms, t1_ms, cam_id) su confini di bucket."""
+    """Segmenti (t0_ms, t1_ms, cam_id) su confini di bucket.
+
+    Due meccanismi: (1) taglio naturale quando un'altra cam è raccomandata e tiene per
+    min_hold; (2) stacco di varietà quando la stessa cam resta oltre max_hold (evita
+    un montaggio a inquadratura unica su un talking-head), lungo almeno min_hold.
+    """
     min_hold = max(1, profile.min_hold_ms // bucket_ms)
+    max_hold = max(min_hold, profile.max_hold_ms // bucket_ms)
+    max_cuts = profile.max_cuts_per_min
     first = buckets[start_idx]
     current = first.recommended_camera_id or sorted(first.scores)[0]
     segments: list[tuple[int, int, str]] = []
     cuts: list[int] = []
     seg_start = start_idx
+    forced_until = -1  # dopo uno stacco di varietà, niente cut naturale per min_hold
     for i in range(start_idx + 1, len(buckets)):
-        candidate = buckets[i].recommended_camera_id
-        if not candidate or candidate == current:
-            continue
-        hold_ok = all(
-            buckets[j].recommended_camera_id == candidate
-            for j in range(i, min(i + min_hold, len(buckets)))
-        )
         recent = sum(1 for c in cuts if i - c < 60_000 // bucket_ms)
-        if hold_ok and recent < profile.max_cuts_per_min:
-            segments.append((seg_start * bucket_ms, i * bucket_ms, current))
-            cuts.append(i)
-            current = candidate
-            seg_start = i
+        candidate = buckets[i].recommended_camera_id
+        if candidate and candidate != current and i >= forced_until:
+            hold_ok = all(
+                buckets[j].recommended_camera_id == candidate
+                for j in range(i, min(i + min_hold, len(buckets)))
+            )
+            if hold_ok and recent < max_cuts:
+                segments.append((seg_start * bucket_ms, i * bucket_ms, current))
+                cuts.append(i)
+                current, seg_start = candidate, i
+                continue
+        if i - seg_start >= max_hold and recent < max_cuts:
+            alt = _best_alt(buckets[i], current, offsets, i * bucket_ms)
+            if alt is not None:
+                segments.append((seg_start * bucket_ms, i * bucket_ms, current))
+                cuts.append(i)
+                current, seg_start = alt, i
+                forced_until = i + min_hold
     segments.append((seg_start * bucket_ms, len(buckets) * bucket_ms, current))
     return segments
 
@@ -171,7 +201,7 @@ def build_timeline(
     program_clips: list[Clip] = []
     ref_clips: dict[str, list[Clip]] = {c.id: [] for c in project.cameras}
     cursor = 0
-    for t0, t1, cam_id in _segments(buckets, profile, bucket_ms, start_idx):
+    for t0, t1, cam_id in _segments(buckets, profile, bucket_ms, start_idx, offsets):
         src_in = t0 - offsets.get(cam_id, 0)
         reason = _reason(buckets[t0 // bucket_ms], cam_id)
         if src_in < 0:

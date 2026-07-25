@@ -91,19 +91,29 @@ def test_two_segments_with_sync_offset() -> None:
 
 
 def test_isolated_bucket_does_not_cut() -> None:
-    recs = ["cam_a"] * 3 + ["cam_b"] + ["cam_a"] * 6
+    recs = ["cam_a"] * 2 + ["cam_b"] + ["cam_a"] * 2
     tl = build_timeline(_project(), _sync(), _scores(recs), YOUTUBE)
     assert len(_program(tl).clips) == 1  # type: ignore[union-attr]
 
 
+def test_max_hold_forces_cutaway() -> None:
+    # 12s sempre su cam_a: il montaggio non deve restare a inquadratura unica
+    tl = build_timeline(_project(), _sync(), _scores(["cam_a"] * 12), YOUTUBE)
+    clips = _program(tl).clips  # type: ignore[union-attr]
+    assert len(clips) >= 2  # almeno uno stacco di varietà
+    assert any(c.camera_id == "cam_b" for c in clips)  # cutaway sull'altra cam
+    # ogni segmento dura almeno min_hold (3s per YouTube): niente flicker
+    assert all(c.timeline_out_ms - c.timeline_in_ms >= 3000 for c in clips)
+
+
 def test_fallback_ref_when_cam_not_started() -> None:
     # cam_b inizia 3s dopo la ref: a t=1000 il suo src sarebbe negativo → fallback ref
-    recs = ["cam_a"] + ["cam_b"] * 9
+    recs = ["cam_a"] + ["cam_b"] * 4
     tl = build_timeline(_project(), _sync(offset_b=3000), _scores(recs), YOUTUBE)
     clips = _program(tl).clips  # type: ignore[union-attr]
     assert len(clips) == 2
     assert clips[1].camera_id == "cam_a"
-    assert (clips[1].src_in_ms, clips[1].src_out_ms) == (1000, 10000)
+    assert (clips[1].src_in_ms, clips[1].src_out_ms) == (1000, 5000)
     assert clips[1].meta and "non attiva" in (clips[1].meta.reason or "")
 
 

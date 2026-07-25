@@ -132,7 +132,8 @@ def export_project(
         args += ["-preset", "medium", "-crf", "20"]
     else:
         args += ["-cq", "23"]
-    args += ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+    # -ar 48000: loudnorm può riemettere a 96 kHz; riportiamo al sample rate standard
+    args += ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]
 
     exports = project_dir / "exports"
     exports.mkdir(parents=True, exist_ok=True)

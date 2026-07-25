@@ -1,0 +1,10 @@
+apri una issue di evolutiva che permette di far sceglire l'audio o da la fonte migliore o quando cambia inquadratura dall'audio della inquadratura oppure da una fonte audio esterna che non è nel video (problema del sync audio più complesso però se si puo fare bene se no eviterei in questa fase)
+
+ne apri unaltra sui sottotitoli: se si vogliono o no e in che lingua si vogliono (così li traduce anche)
+
+e poi non so se c'è già la generazione del file di sottotitoli per youtube
+
+un altra issue per capire il ritmo dei tagli, cioè poter riuscire a far gestire il ritmo dei tagli in maniera più controllata secondo delle specifiche che dovremo capire esempio potrebbe essere se c'è la musica di sottofondo ritmarli o secondo altri parametri più intelligenti ad esempio quando due interlocutori parlano se parla uno va su di lui se parla l'altro va su l'altro
+
+
+a

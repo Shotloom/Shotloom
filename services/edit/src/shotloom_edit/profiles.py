@@ -16,13 +16,14 @@ class PlatformProfile:
     width: int
     height: int
     min_hold_ms: int  # durata minima di un segmento sulla stessa cam
+    max_hold_ms: int  # oltre questa durata sulla stessa cam si stacca per varietà
     max_cuts_per_min: int
     hook: bool  # salta l'intro debole (shorts)
 
 
 PROFILES: dict[str, PlatformProfile] = {
-    "youtube": PlatformProfile("youtube", "16:9", 1920, 1080, 3000, 10, False),
-    "tiktok": PlatformProfile("tiktok", "9:16", 1080, 1920, 1500, 20, True),
-    "instagram": PlatformProfile("instagram", "9:16", 1080, 1920, 1500, 20, True),
-    "facebook": PlatformProfile("facebook", "16:9", 1920, 1080, 2500, 14, False),
+    "youtube": PlatformProfile("youtube", "16:9", 1920, 1080, 3000, 6000, 10, False),
+    "tiktok": PlatformProfile("tiktok", "9:16", 1080, 1920, 1500, 4000, 20, True),
+    "instagram": PlatformProfile("instagram", "9:16", 1080, 1920, 1500, 4000, 20, True),
+    "facebook": PlatformProfile("facebook", "16:9", 1920, 1080, 2500, 5000, 14, False),
 }
