@@ -11,6 +11,7 @@ import {
   uploadFiles,
   watchJob,
 } from "./api";
+import type { ProjectSummary } from "./api";
 import { Topbar } from "./components/Topbar";
 import { MediaBin } from "./components/MediaBin";
 import { Preview } from "./components/Preview";
@@ -92,18 +93,51 @@ function TokenGate({ onOk }: { onOk: () => void }) {
   );
 }
 
+type Recent = { id: string; name: string };
+const RECENTS_KEY = "shotloom_recents";
+
+function readRecents(): Recent[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENTS_KEY) ?? "[]") as Recent[];
+  } catch {
+    return [];
+  }
+}
+
+function pushRecent(r: Recent): void {
+  const list = [r, ...readRecents().filter((x) => x.id !== r.id)].slice(0, 8);
+  localStorage.setItem(RECENTS_KEY, JSON.stringify(list));
+}
+
 function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
   const [dir, setDir] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [showNew, setShowNew] = useState(false);
+  const recents = readRecents();
 
+  useEffect(() => {
+    api
+      .listProjects()
+      .then((r) => setProjects(r.projects))
+      .catch(() => setProjects([]));
+  }, []);
+
+  function open(id: string, projectName: string) {
+    pushRecent({ id, name: projectName });
+    onOpen(id);
+  }
+
+  // il registry reidrata dal disco (#11): aprire per id funziona anche dopo un restart API
   async function submit(ev: FormEvent) {
     ev.preventDefault();
     setBusy(true);
+    setError("");
     try {
       const resp = await api.createProject(dir.trim(), name.trim() || undefined);
-      onOpen(resp.id);
+      open(resp.id, resp.name || dir.trim());
     } catch (e) {
       setError(String(e));
     } finally {
@@ -113,28 +147,68 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <div className="boot">
-      <form className="card narrow" onSubmit={submit}>
+      <div className="card narrow">
         <h1>Apri un progetto</h1>
-        <p className="hint">
-          Un progetto è una <b>cartella sul tuo PC</b>: Shotloom ci mette dentro proxy, analisi,
-          timeline ed export. Scrivi un path nuovo (lo crea lui) o uno esistente.
-        </p>
-        <input
-          placeholder="es. C:/ShotloomProjects/intervista"
-          value={dir}
-          onChange={(e) => setDir(e.target.value)}
-          autoFocus
-        />
-        <input
-          placeholder="nome progetto (opzionale)"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button type="submit" disabled={busy || !dir.trim()}>
-          {busy ? "Apertura…" : "Apri / Crea"}
+
+        {recents.length > 0 && (
+          <div className="recents">
+            <small className="hint">Recenti</small>
+            <div className="recents-chips">
+              {recents.map((r) => (
+                <button key={r.id} className="chip" onClick={() => onOpen(r.id)}>
+                  {r.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {projects === null ? (
+          <p className="hint">Carico i progetti…</p>
+        ) : projects.length > 0 ? (
+          <ul className="project-list">
+            {projects.map((p) => (
+              <li key={p.id}>
+                <button className="project-item" onClick={() => open(p.id, p.name)}>
+                  <b>{p.name}</b>
+                  <small>
+                    {p.cameras} cam · {p.dir}
+                  </small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="hint">Nessun progetto ancora — creane uno qui sotto.</p>
+        )}
+
+        <button type="button" className="ghost link" onClick={() => setShowNew((v) => !v)}>
+          {showNew ? "↑ Nascondi" : "+ Nuovo progetto (path)"}
         </button>
+        {showNew && (
+          <form className="new-project" onSubmit={submit}>
+            <p className="hint">
+              Il path è quello <b>del server</b> dove gira Shotloom (es. <code>/projects/…</code>),
+              non del tuo PC.
+            </p>
+            <input
+              placeholder="es. /projects/intervista"
+              value={dir}
+              onChange={(e) => setDir(e.target.value)}
+              autoFocus
+            />
+            <input
+              placeholder="nome progetto (opzionale)"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <button type="submit" disabled={busy || !dir.trim()}>
+              {busy ? "Apertura…" : "Crea / Apri"}
+            </button>
+          </form>
+        )}
         {error && <p className="error">{error}</p>}
-      </form>
+      </div>
     </div>
   );
 }

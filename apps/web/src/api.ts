@@ -35,8 +35,17 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return (await resp.json()) as T;
 }
 
+export type ProjectSummary = {
+  id: string;
+  name: string;
+  dir: string;
+  updated_at: string;
+  cameras: number;
+};
+
 export const api = {
   status: () => req<{ status: string }>("/v1/status"),
+  listProjects: () => req<{ projects: ProjectSummary[] }>("/v1/projects"),
   createProject: (dir: string, name?: string) =>
     req<{ id: string; dir: string; name: string }>("/v1/projects", {
       method: "POST",

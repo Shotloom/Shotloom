@@ -35,7 +35,7 @@ from shotloom_types.io import atomic_write_json, load_project
 from shotloom_types.timeline import Timeline
 
 from .jobs import JobManager, read_job
-from .projects import ProjectRegistry, UnknownProjectError
+from .projects import ProjectRegistry, UnknownProjectError, list_projects
 
 logger = logging.getLogger("shotloom.api")
 
@@ -125,6 +125,12 @@ def capabilities() -> dict[str, bool]:
     """
     llama = _has_module("llama_cpp")
     return {"asr": _has_module("faster_whisper"), "vlm": llama, "caption": llama}
+
+
+@app.get("/v1/projects", dependencies=[Depends(require_token)])
+def list_projects_ep() -> dict[str, Any]:
+    """Progetti sotto SHOTLOOM_PROJECTS_DIR per il picker UI (niente path a mano, #12)."""
+    return {"projects": list_projects()}
 
 
 @app.post("/v1/projects", dependencies=[Depends(require_token)])

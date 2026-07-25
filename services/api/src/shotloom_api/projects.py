@@ -11,11 +11,43 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 from shotloom_media.ingest import create_project
 from shotloom_types.project import Project
 
 PROJECTS_DIR_ENV = "SHOTLOOM_PROJECTS_DIR"
+
+
+def list_projects() -> list[dict[str, Any]]:
+    """Progetti trovati sotto SHOTLOOM_PROJECTS_DIR (per il picker UI, #12).
+
+    Ordinati per data di aggiornamento, più recenti prima. Vuoto se l'env non è
+    impostato (dev nativo senza cartella progetti dedicata).
+    """
+    root = os.environ.get(PROJECTS_DIR_ENV)
+    if not root:
+        return []
+    root_path = Path(root)
+    if not root_path.is_dir():
+        return []
+    out: list[dict[str, Any]] = []
+    for project_json in root_path.glob("*/project.json"):
+        try:
+            data = json.loads(project_json.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out.append(
+            {
+                "id": str(data.get("id", "")),
+                "name": str(data.get("name") or project_json.parent.name),
+                "dir": str(project_json.parent.resolve()),
+                "updated_at": str(data.get("updated_at", "")),
+                "cameras": len(data.get("cameras", [])),
+            }
+        )
+    out.sort(key=lambda p: str(p.get("updated_at", "")), reverse=True)
+    return out
 
 
 class UnknownProjectError(KeyError):

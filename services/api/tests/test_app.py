@@ -46,6 +46,23 @@ def test_capabilities(client: TestClient) -> None:
     assert caps["vlm"] == caps["caption"]  # entrambi guidati dall'extra llama-cpp-python
 
 
+def test_list_projects(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#12: GET /v1/projects elenca i progetti su disco per il picker UI."""
+    monkeypatch.setenv("SHOTLOOM_PROJECTS_DIR", str(tmp_path))
+    from shotloom_media.ingest import create_project
+
+    create_project(tmp_path / "alpha")
+    create_project(tmp_path / "beta")
+    resp = client.get("/v1/projects", headers=AUTH)
+    assert resp.status_code == 200
+    projects = resp.json()["projects"]
+    names = {p["name"] for p in projects}
+    assert {"alpha", "beta"} <= names
+    assert all({"id", "name", "dir", "cameras"} <= set(p) for p in projects)
+
+
 def test_create_and_get_project(client: TestClient, tmp_path: Path) -> None:
     project_id = _register(client, tmp_path / "proj")
     resp = client.get(f"/v1/projects/{project_id}", headers=AUTH)
