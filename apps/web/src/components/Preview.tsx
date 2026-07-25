@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 export function Preview({
   url,
   vertical,
@@ -6,6 +8,8 @@ export function Preview({
   mode,
   programAvailable,
   onMode,
+  videoRef,
+  onTime,
 }: {
   url: string | null;
   vertical: boolean;
@@ -14,6 +18,8 @@ export function Preview({
   mode: "source" | "program";
   programAvailable: boolean;
   onMode: (m: "source" | "program") => void;
+  videoRef?: RefObject<HTMLVideoElement>;
+  onTime?: (ms: number) => void;
 }) {
   const showingProgram = mode === "program" && programAvailable;
   return (
@@ -38,7 +44,13 @@ export function Preview({
       )}
       <div className={`preview-box ${vertical && showingProgram ? "vertical" : ""}`}>
         {url ? (
-          <video key={url} controls src={url} />
+          <video
+            key={url}
+            ref={videoRef}
+            controls
+            src={url}
+            onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime * 1000)}
+          />
         ) : (
           <div className="empty">
             {hasCameras ? (

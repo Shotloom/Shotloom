@@ -573,6 +573,41 @@ button:disabled {
   gap: 4px;
   align-items: stretch;
   height: 44px;
+  position: relative; /* per il playhead */
+}
+
+.ruler {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px;
+}
+
+.ruler-track {
+  position: relative;
+  height: 18px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.ruler-mark {
+  position: absolute;
+  top: 0;
+  font-size: 0.62rem;
+  color: var(--muted);
+  border-left: 1px solid var(--border);
+  padding-left: 3px;
+  line-height: 15px;
+  pointer-events: none;
+}
+
+.playhead {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--accent, #e0954a);
+  z-index: 3;
+  pointer-events: none;
 }
 
 .clip {

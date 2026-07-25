@@ -257,7 +257,9 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [flags, setFlags] = useState({ analyzed: false, timeline: false, exported: false });
   // cosa sa fare questo server (#22/#29): VLM/caption disabilitati se manca l'LLM
   const [caps, setCaps] = useState({ asr: true, vlm: true, caption: true });
-  const videoRef = useRef<string | null>(null);
+  const [playheadMs, setPlayheadMs] = useState(0);
+  const videoRef = useRef<string | null>(null); // object URL corrente
+  const videoElRef = useRef<HTMLVideoElement>(null); // elemento <video> (playhead/seek, #7)
   const syncRef = useRef<Record<string, number> | null>(null);
 
   const refresh = useCallback(async () => {
@@ -419,6 +421,16 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       .catch(() => setBusy(false));
   }
 
+  // click su una clip o sul righello → sposta il playhead della preview montaggio (#7).
+  // Nel montaggio (export mp4) il tempo video coincide col tempo timeline.
+  function seekTo(ms: number) {
+    const at = Math.max(0, ms);
+    if (previewMode !== "program" && flags.exported) setPreviewMode("program");
+    const v = videoElRef.current;
+    if (v) v.currentTime = at / 1000;
+    setPlayheadMs(at);
+  }
+
   // caption AI: genera i testi dei post per tutte le piattaforme (richiede il modello sul server)
   function runCaption() {
     setBusy(true);
@@ -540,6 +552,8 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           mode={previewMode}
           programAvailable={flags.exported}
           onMode={setPreviewMode}
+          videoRef={videoElRef}
+          onTime={setPlayheadMs}
         />
         <div className="pipeline-card">
           <button
@@ -584,6 +598,8 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
             cameras={cams}
             selected={selected}
             onSelect={(i) => setSelected(i === selected ? null : i)}
+            playheadMs={previewMode === "program" && flags.exported ? playheadMs : null}
+            onSeek={seekTo}
           />
         ) : (
           <div className="empty">
