@@ -484,6 +484,24 @@ button:disabled {
   gap: 8px;
 }
 
+.pipeline-settings {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.pipeline-settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pipeline-settings select {
+  padding: 3px 6px;
+}
+
 .pipeline-run {
   display: flex;
   flex-direction: column;

@@ -283,6 +283,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [jobs, setJobs] = useState<Record<string, JobState>>({});
   const [busy, setBusy] = useState(false);
   const [platform, setPlatform] = useState("youtube");
+  const [asrLang, setAsrLang] = useState("auto"); // lingua parlato per l'ASR (#6)
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [timelineMsg, setTimelineMsg] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
@@ -395,11 +396,16 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     });
   }
 
+  // parametri per tipo job: la lingua parlato all'ASR (#6)
+  function jobParams(type: string): Record<string, string> | undefined {
+    return type === "analyze_asr" ? { language: asrLang } : undefined;
+  }
+
   function runJob(type: string) {
     setBusy(true);
     setJobs((s) => ({ ...s, [type]: { status: "queued", progress: 0 } }));
     api
-      .startJob(id, type)
+      .startJob(id, type, jobParams(type))
       .then((job) =>
         trackJob(type, job, type === "build_edit" ? () => void loadTimeline() : undefined)
       )
@@ -412,7 +418,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   // un solo job, atteso fino a completed/failed (per la pipeline guidata #7)
   function runStep(type: string): Promise<void> {
     setJobs((s) => ({ ...s, [type]: { status: "queued", progress: 0 } }));
-    return api.startJob(id, type).then(
+    return api.startJob(id, type, jobParams(type)).then(
       (job) =>
         new Promise<void>((resolve, reject) => {
           watchJob(job.id, (event, j) => {
@@ -648,6 +654,20 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           onTime={setPlayheadMs}
         />
         <div className="pipeline-card">
+          <div className="pipeline-settings">
+            <label>
+              Lingua parlato
+              <select value={asrLang} onChange={(e) => setAsrLang(e.target.value)} disabled={busy}>
+                <option value="auto">rileva</option>
+                <option value="it">italiano</option>
+                <option value="en">inglese</option>
+                <option value="es">spagnolo</option>
+                <option value="fr">francese</option>
+                <option value="de">tedesco</option>
+              </select>
+            </label>
+            <span className="hint">usata dall'ASR (trascrizione)</span>
+          </div>
           <button
             className="pipeline-run"
             onClick={() => void runPipeline()}
