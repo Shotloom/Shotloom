@@ -6,6 +6,7 @@ import {
   downloadBlob,
   fetchArtifactBlob,
   fetchArtifactJson,
+  fetchSessionToken,
   getToken,
   setToken,
   uploadFiles,
@@ -40,14 +41,35 @@ export default function App() {
   const [projectId, setProjectId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!getToken()) {
-      setTokenOk(false);
-      return;
-    }
-    api
-      .status()
-      .then(() => setTokenOk(true))
-      .catch(() => setTokenOk(false));
+    let alive = true;
+    (async () => {
+      // 1) token gia salvato in questo browser
+      if (getToken()) {
+        try {
+          await api.status();
+          if (alive) setTokenOk(true);
+          return;
+        } catch {
+          /* token vecchio/non valido: prova le alternative */
+        }
+      }
+      // 2) auth automatica se il server la espone (SHOTLOOM_AUTOTOKEN, #26)
+      const auto = await fetchSessionToken();
+      if (auto) {
+        setToken(auto);
+        try {
+          await api.status();
+          if (alive) setTokenOk(true);
+          return;
+        } catch {
+          /* fallback al gate manuale */
+        }
+      }
+      if (alive) setTokenOk(false);
+    })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   if (tokenOk === null) return <div className="boot">…</div>;
@@ -76,8 +98,12 @@ function TokenGate({ onOk }: { onOk: () => void }) {
       <form className="card narrow" onSubmit={submit}>
         <h1>Shotloom</h1>
         <p className="hint">
-          Gira tutto sul tuo PC. Per entrare incolla il <b>token di sessione</b>: è stampato nella
-          console dove hai avviato l'API (<code>Shotloom API avviata. Token…</code>).
+          Incolla il <b>token di sessione</b>: è stampato dove gira l'API — console locale o{" "}
+          <code>docker compose logs api</code> (riga <code>Token di sessione: …</code>).
+        </p>
+        <p className="hint">
+          Per non reincollarlo: imposta <code>SHOTLOOM_TOKEN</code> fisso, oppure{" "}
+          <code>SHOTLOOM_AUTOTOKEN=1</code> (in locale) per entrare senza token.
         </p>
         <input
           type="password"

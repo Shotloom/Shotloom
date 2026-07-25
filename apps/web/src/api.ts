@@ -77,6 +77,17 @@ export const api = {
     }),
 };
 
+/** Token di sessione dal server senza copiarlo dai log (#26). null se non esposto. */
+export async function fetchSessionToken(): Promise<string | null> {
+  try {
+    const resp = await fetch("/v1/session-token");
+    if (!resp.ok) return null;
+    return ((await resp.json()) as { token: string }).token;
+  } catch {
+    return null;
+  }
+}
+
 /** <video>/<a> non mandano header: fetch con Authorization → Blob → object URL. */
 export async function fetchArtifactBlob(projectId: string, relpath: string): Promise<Blob> {
   const resp = await fetch(`/v1/projects/${projectId}/artifacts/${relpath}`, {

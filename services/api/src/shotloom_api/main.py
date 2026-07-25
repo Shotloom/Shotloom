@@ -40,6 +40,9 @@ from .projects import ProjectRegistry, UnknownProjectError, list_projects
 logger = logging.getLogger("shotloom.api")
 
 TOKEN = os.environ.get("SHOTLOOM_TOKEN") or secrets.token_urlsafe(24)
+# opt-in: espone il token alla UI senza copiarlo dai log (#26). Default OFF → il gate
+# manuale resta (NFR5: niente API aperta a qualunque processo locale).
+AUTOTOKEN = os.environ.get("SHOTLOOM_AUTOTOKEN") == "1"
 WEB_DIST = Path(os.environ.get("SHOTLOOM_WEB_DIST", "apps/web/dist"))
 ARTIFACT_PREFIXES = ("proxy/", "exports/", "analysis/", "timeline/")
 
@@ -102,6 +105,18 @@ app = FastAPI(title="Shotloom API", version="0.1.0", lifespan=lifespan)
 def health() -> dict[str, str]:
     """Healthcheck per Docker/CI: aperto, niente token."""
     return {"status": "ok"}
+
+
+@app.get("/v1/session-token")
+def session_token() -> dict[str, str]:
+    """Consegna il token alla UI senza copiarlo dai log (#26).
+
+    Solo se l'operatore ha abilitato SHOTLOOM_AUTOTOKEN=1 (comodo in locale
+    single-user). Default off → 404 e la UI mostra il gate manuale.
+    """
+    if not AUTOTOKEN:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "auth automatica disabilitata")
+    return {"token": TOKEN}
 
 
 @app.get("/v1/status", dependencies=[Depends(require_token)])

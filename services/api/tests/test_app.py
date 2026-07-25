@@ -36,6 +36,15 @@ def test_auth_required(client: TestClient) -> None:
     assert client.get("/health").status_code == 200  # aperto
 
 
+def test_session_token_opt_in(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#26: token auto solo con SHOTLOOM_AUTOTOKEN; default off = gate manuale (NFR5)."""
+    assert client.get("/v1/session-token").status_code == 404  # default: disabilitato
+    monkeypatch.setattr(api_main, "AUTOTOKEN", True)
+    resp = client.get("/v1/session-token")
+    assert resp.status_code == 200
+    assert resp.json()["token"] == TOKEN
+
+
 def test_capabilities(client: TestClient) -> None:
     """#22: l'API dichiara cosa può fare (l'app sta su anche senza LLM)."""
     resp = client.get("/v1/capabilities", headers=AUTH)
