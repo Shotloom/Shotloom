@@ -179,6 +179,63 @@ def test_export_job_params(client: TestClient, tmp_path: Path, monkeypatch) -> N
     assert seen["hw"] == "1"
 
 
+def test_new_job_types_accepted(client: TestClient, tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """analyze_vlm e caption (Fase 8) sono tipi validi e passano dalla coda job."""
+    ran: list[str] = []
+    monkeypatch.setitem(JOB_FUNCS, "analyze_vlm", lambda d, p: ran.append("vlm"))
+    monkeypatch.setitem(JOB_FUNCS, "caption", lambda d, p: ran.append("caption"))
+    project_id = _register(client, tmp_path / "proj")
+
+    for job_type in ("analyze_vlm", "caption"):
+        created = client.post(
+            f"/v1/projects/{project_id}/jobs", json={"type": job_type}, headers=AUTH
+        )
+        assert created.status_code == 200, created.text
+        job_id = created.json()["id"]
+        for _ in range(50):
+            status = client.get(f"/v1/projects/{project_id}/jobs/{job_id}", headers=AUTH).json()[
+                "status"
+            ]
+            if status in ("succeeded", "failed"):
+                break
+            time.sleep(0.05)
+        assert status == "succeeded"
+    assert set(ran) == {"vlm", "caption"}
+
+
+def test_worker_ingest_accepts_files_arg(tmp_path: Path, cfr_clip: Path) -> None:
+    """Regressione: il worker deve accettare --files (path upload→ingest della UI).
+
+    Prima l'argparse non conosceva --files e usciva rc=2 → job ingest sempre fallito.
+    """
+    import uuid
+    from datetime import UTC, datetime
+
+    from shotloom_api import job_worker
+    from shotloom_media.ingest import create_project
+    from shotloom_types.io import atomic_write_json
+    from shotloom_types.job import Job, Status, Type
+
+    project = create_project(tmp_path / "proj")
+    job = Job(
+        id=uuid.uuid4(),
+        type=Type.ingest,
+        project_id=project.id,
+        status=Status.queued,
+        progress=0.0,
+        created_at=datetime.now(UTC),
+    )
+    job_path = tmp_path / "proj" / "jobs" / f"{job.id}.json"
+    atomic_write_json(job_path, job.model_dump(mode="json"))
+
+    rc = job_worker.main(
+        ["--job", str(job_path), "--dir", str(tmp_path / "proj"), "--files", str(cfr_clip)]
+    )
+    assert rc == 0
+    assert job_worker.Job.model_validate_json(job_path.read_text()).status == Status.succeeded
+    assert (tmp_path / "proj" / "proxy" / "cam_a.mp4").is_file()
+
+
 def test_artifacts(client: TestClient, tmp_path: Path) -> None:
     project_id = _register(client, tmp_path / "proj")
     proxy = tmp_path / "proj" / "proxy" / "cam_a.mp4"

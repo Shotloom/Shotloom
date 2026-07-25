@@ -47,8 +47,32 @@ def _export(project_dir: Path, params: dict[str, str]) -> None:
 
 
 def _ingest(project_dir: Path, params: dict[str, str]) -> None:
-    files = [Path(f) for f in params["files"].split("|") if f]
+    files: list[Path | str] = [Path(f) for f in params["files"].split("|") if f]
     ingest(project_dir, files)
+
+
+def _vlm(project_dir: Path, params: dict[str, str]) -> None:
+    # import lazy: default_vlm_scorer carica il GGUF (extra `vlm`), solo quando serve
+    from shotloom_analysis.vlm import default_vlm_scorer, refine_scores_with_vlm
+
+    refine_scores_with_vlm(
+        project_dir,
+        scorer=default_vlm_scorer(),
+        margin=float(params.get("margin", "0.15")),
+        max_candidates=int(params.get("max_candidates", "60")),
+    )
+
+
+def _caption(project_dir: Path, params: dict[str, str]) -> None:
+    from shotloom_edit.caption import build_captions, default_caption_model
+
+    platforms = params.get("platforms")
+    build_captions(
+        project_dir,
+        platforms.split(",") if platforms else None,
+        model=default_caption_model(),
+        language=params.get("language"),
+    )
 
 
 JOB_FUNCS: dict[str, JobFunc] = {
@@ -56,7 +80,9 @@ JOB_FUNCS: dict[str, JobFunc] = {
     "analyze_sync": lambda d, _p: sync_project(d),
     "analyze_asr": _asr,
     "analyze_scores": lambda d, _p: score_project(d),
+    "analyze_vlm": _vlm,
     "build_edit": _build_edit,
+    "caption": _caption,
     "export": _export,
 }
 
@@ -86,20 +112,26 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Shotloom job worker")
     parser.add_argument("--job", type=Path, required=True)
     parser.add_argument("--dir", type=Path, required=True)
+    parser.add_argument("--files", default=None)
     parser.add_argument("--platform", default=None)
     parser.add_argument("--platforms", default=None)
     parser.add_argument("--model_size", default=None)
     parser.add_argument("--language", default=None)
     parser.add_argument("--hw", default="0")
+    parser.add_argument("--margin", default=None)
+    parser.add_argument("--max_candidates", default=None)
     args = parser.parse_args(argv)
     params = {
         k: v
         for k, v in {
+            "files": args.files,
             "platform": args.platform,
             "platforms": args.platforms,
             "model_size": args.model_size,
             "language": args.language,
             "hw": args.hw,
+            "margin": args.margin,
+            "max_candidates": args.max_candidates,
         }.items()
         if v is not None
     }

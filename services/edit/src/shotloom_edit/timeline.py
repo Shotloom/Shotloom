@@ -90,8 +90,75 @@ def _reason(bucket: ScoreBucket, cam_id: str) -> str:
     return f"→ {cam_id}: " + ", ".join(parts)
 
 
+# --- lock utente: i clip bloccati sopravvivono alla rigenerazione AI (PLAN §12) ---
+# Semantica: il segmento bloccato resta fisso al suo posto sulla timeline; l'AI
+# rigenera tutto il resto attorno, senza ripple. In ogni clip di questo engine
+# durata src e durata timeline coincidono, quindi ritagliare è lineare.
+
+
+def _reclip(clip: Clip, new_t0: int, new_t1: int) -> Clip:
+    """Nuovo clip ristretto a [new_t0, new_t1) sulla timeline, sorgente riallineata."""
+    delta = new_t0 - clip.timeline_in_ms
+    return Clip(
+        camera_id=clip.camera_id,
+        src_in_ms=clip.src_in_ms + delta,
+        src_out_ms=clip.src_in_ms + delta + (new_t1 - new_t0),
+        timeline_in_ms=new_t0,
+        timeline_out_ms=new_t1,
+        meta=clip.meta,
+    )
+
+
+def _subtract(clip: Clip, lt0: int, lt1: int) -> list[Clip]:
+    """Rimuove da `clip` la parte che cade in [lt0, lt1). Ritorna 0..2 pezzi."""
+    t0, t1 = clip.timeline_in_ms, clip.timeline_out_ms
+    if lt1 <= t0 or lt0 >= t1:  # nessuna sovrapposizione
+        return [clip]
+    pieces: list[Clip] = []
+    if t0 < lt0:
+        pieces.append(_reclip(clip, t0, lt0))
+    if t1 > lt1:
+        pieces.append(_reclip(clip, lt1, t1))
+    return pieces
+
+
+def _apply_locks(fresh: list[Clip], locked: list[Clip]) -> list[Clip]:
+    """Reinserisce i clip bloccati nel programma rigenerato, ritagliando i clip AI
+    che li coprono. Risultato ordinato e contiguo (i clip AI tassellano [0, durata))."""
+    if not locked:
+        return fresh
+    intervals = sorted((c.timeline_in_ms, c.timeline_out_ms) for c in locked)
+    result: list[Clip] = []
+    for clip in fresh:
+        pieces = [clip]
+        for lt0, lt1 in intervals:
+            pieces = [p for piece in pieces for p in _subtract(piece, lt0, lt1)]
+        result.extend(pieces)
+    result.extend(locked)
+    result.sort(key=lambda c: c.timeline_in_ms)
+    return result
+
+
+def _locked_program_clips(path: Path) -> list[Clip]:
+    """Clip del programma con user_locked=True nella timeline esistente (se c'è)."""
+    if not path.is_file():
+        return []
+    try:
+        tl = Timeline.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    except (ValueError, OSError):
+        return []
+    program = next((t for t in tl.tracks if t.role == Role.program), None)
+    if program is None:
+        return []
+    return [c for c in program.clips if c.meta and c.meta.user_locked]
+
+
 def build_timeline(
-    project: Project, sync: SyncResult, scores: ShotScores, profile: PlatformProfile
+    project: Project,
+    sync: SyncResult,
+    scores: ShotScores,
+    profile: PlatformProfile,
+    locked_clips: list[Clip] | None = None,
 ) -> Timeline:
     bucket_ms = scores.bucket_ms
     buckets = scores.buckets
@@ -137,6 +204,7 @@ def build_timeline(
                 )
         cursor += dur
 
+    program_clips = _apply_locks(program_clips, locked_clips or [])
     tracks = [Track(id="program", kind=Kind.video, role=Role.program, clips=program_clips)]
     tracks += [
         Track(
@@ -148,6 +216,9 @@ def build_timeline(
         )
         for cid, clips in ref_clips.items()
     ]
+    # l'audio (cam ref) deve seguire il programma: se l'hook ha saltato l'intro
+    # (start_idx > 0) parte dallo stesso istante ref del video, non da 0 (A/V sync)
+    audio_start = start_idx * bucket_ms
     tracks.append(
         Track(
             id="audio_mix",
@@ -156,8 +227,8 @@ def build_timeline(
             clips=[
                 Clip(
                     camera_id=ref_id,
-                    src_in_ms=0,
-                    src_out_ms=cursor,
+                    src_in_ms=audio_start,
+                    src_out_ms=audio_start + cursor,
                     timeline_in_ms=0,
                     timeline_out_ms=cursor,
                     meta=None,
@@ -188,7 +259,9 @@ def build_timelines(
     media_paths = {c.id: c.path for c in project.cameras}
     result: dict[str, Timeline] = {}
     for name in names:
-        timeline = build_timeline(project, sync, scores, PROFILES[name])
+        # preserva i clip che l'utente ha bloccato nella timeline precedente (PLAN §12)
+        locked = _locked_program_clips(out_dir / f"edit_{name}.json")
+        timeline = build_timeline(project, sync, scores, PROFILES[name], locked_clips=locked)
         atomic_write_json(
             out_dir / f"edit_{name}.json",
             timeline.model_dump(mode="json", exclude_none=True),

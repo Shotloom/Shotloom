@@ -10,6 +10,11 @@ dependencies = [
     "shotloom-types",
 ]
 
+# VLM (Fase 8): pesante e compilato → opt-in, non installato di default né in CI.
+# Attiva sulla macchina con risorse:  uv sync --extra vlm  (o pip install 'shotloom-analysis[vlm]')
+[project.optional-dependencies]
+vlm = ["llama-cpp-python>=0.3.0"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

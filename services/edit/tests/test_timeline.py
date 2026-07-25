@@ -12,7 +12,7 @@ from shotloom_edit.timeline import build_timeline, build_timelines
 from shotloom_types.project import Project
 from shotloom_types.shot_scores import CameraScores, ScoreBucket, ShotScores
 from shotloom_types.sync import Method, SyncResult
-from shotloom_types.timeline import Role, Timeline
+from shotloom_types.timeline import Clip, Meta, Role, Timeline
 
 YOUTUBE = PROFILES["youtube"]
 TIKTOK = PROFILES["tiktok"]
@@ -117,9 +117,87 @@ def test_hook_skips_weak_intro() -> None:
     first = _program(tl).clips[0]  # type: ignore[union-attr]
     assert first.timeline_in_ms == 0
     assert first.src_in_ms == 4000  # intro saltato
+    # l'audio deve seguire il video: parte dallo stesso istante ref (no desync A/V)
+    program_end = _program(tl).clips[-1].timeline_out_ms  # type: ignore[union-attr]
+    audio = next(t for t in tl.tracks if t.role == Role.mix).clips[0]
+    assert audio.src_in_ms == 4000
+    assert audio.src_out_ms - audio.src_in_ms == program_end  # stessa durata del programma
     # stesso input su YouTube (niente hook): si parte da 0
     tl_yt = build_timeline(_project(), _sync(0), scores, YOUTUBE)
     assert _program(tl_yt).clips[0].src_in_ms == 0  # type: ignore[union-attr]
+    assert next(t for t in tl_yt.tracks if t.role == Role.mix).clips[0].src_in_ms == 0
+
+
+def _assert_contiguous(clips: list[Clip]) -> None:
+    assert clips[0].timeline_in_ms == 0
+    for a, b in zip(clips, clips[1:], strict=False):
+        assert a.timeline_out_ms == b.timeline_in_ms  # niente buchi né sovrapposizioni
+
+
+def _locked(camera_id: str, t0: int, t1: int) -> Clip:
+    return Clip(
+        camera_id=camera_id,
+        src_in_ms=t0,
+        src_out_ms=t1,
+        timeline_in_ms=t0,
+        timeline_out_ms=t1,
+        meta=Meta(user_locked=True, reason="scelta utente"),
+    )
+
+
+def test_locked_clip_survives_regeneration() -> None:
+    # AI: cam_b [0,5000), cam_a [5000,10000). L'utente blocca il 2° segmento su cam_b.
+    scores = _scores(["cam_b"] * 5 + ["cam_a"] * 5)
+    locked = _locked("cam_b", 5000, 10000)
+    tl = build_timeline(_project(), _sync(), scores, YOUTUBE, locked_clips=[locked])
+    clips = _program(tl).clips  # type: ignore[union-attr]
+    _assert_contiguous(clips)
+    assert len(clips) == 2
+    assert (clips[0].camera_id, clips[0].meta and clips[0].meta.user_locked) == ("cam_b", False)
+    # il segmento bloccato resta cam_b (l'AI avrebbe messo cam_a) ed è ancora locked
+    assert (clips[1].camera_id, clips[1].timeline_in_ms) == ("cam_b", 5000)
+    assert clips[1].meta and clips[1].meta.user_locked is True
+
+
+def test_lock_crossing_ai_cut() -> None:
+    # lock [2000,7000) attraversa il taglio AI a 5000: i clip AI vengono ritagliati
+    scores = _scores(["cam_b"] * 5 + ["cam_a"] * 5)
+    tl = build_timeline(
+        _project(), _sync(), scores, YOUTUBE, locked_clips=[_locked("cam_a", 2000, 7000)]
+    )
+    clips = _program(tl).clips  # type: ignore[union-attr]
+    _assert_contiguous(clips)
+    ranges = [(c.timeline_in_ms, c.timeline_out_ms, c.camera_id) for c in clips]
+    assert ranges == [(0, 2000, "cam_b"), (2000, 7000, "cam_a"), (7000, 10000, "cam_a")]
+    assert clips[1].meta and clips[1].meta.user_locked is True
+    # il clip AI ritagliato mantiene sorgente coerente (durata src == durata timeline)
+    assert clips[0].src_out_ms - clips[0].src_in_ms == 2000
+
+
+def test_build_timelines_preserves_locked_across_rebuild(tmp_path: Path) -> None:
+    (tmp_path / "analysis").mkdir()
+    (tmp_path / "project.json").write_text(_project().model_dump_json(), encoding="utf-8")
+    (tmp_path / "analysis" / "sync.json").write_text(_sync().model_dump_json(), encoding="utf-8")
+    (tmp_path / "analysis" / "shot_scores.json").write_text(
+        _scores(["cam_b"] * 5 + ["cam_a"] * 5).model_dump_json(), encoding="utf-8"
+    )
+    build_timelines(tmp_path, ["youtube"])
+
+    # l'utente blocca il 1° clip su cam_a e salva (come farebbe la UI via PUT)
+    path = tmp_path / "timeline" / "edit_youtube.json"
+    tl = Timeline.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    program = next(t for t in tl.tracks if t.role == Role.program)
+    program.clips[0] = program.clips[0].model_copy(
+        update={"camera_id": "cam_a", "meta": Meta(user_locked=True, reason="mia")}
+    )
+    path.write_text(tl.model_dump_json(exclude_none=True), encoding="utf-8")
+
+    # rigenera: il clip bloccato deve restare cam_a + locked
+    build_timelines(tmp_path, ["youtube"])
+    tl2 = Timeline.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    first = next(t for t in tl2.tracks if t.role == Role.program).clips[0]
+    assert first.camera_id == "cam_a"
+    assert first.meta and first.meta.user_locked is True
 
 
 def test_build_timelines_writes_files(tmp_path: Path) -> None:

@@ -30,6 +30,7 @@ const PIPELINE = [
   { type: "analyze_sync", label: "Sync", desc: "Allinea le camere via audio" },
   { type: "analyze_asr", label: "ASR", desc: "Trascrive il parlato" },
   { type: "analyze_scores", label: "Scores", desc: "Valuta inquadrature e parlato" },
+  { type: "analyze_vlm", label: "VLM", desc: "Affina la scelta camera (AI visione, richiede modello)" },
   { type: "build_edit", label: "Build edit", desc: "Genera il rough cut AI" },
 ];
 
@@ -150,6 +151,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [dirty, setDirty] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [exportsReady, setExportsReady] = useState(false);
+  const [captionReady, setCaptionReady] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [flags, setFlags] = useState({ analyzed: false, timeline: false, exported: false });
   const videoRef = useRef<string | null>(null);
@@ -253,6 +255,19 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       .export(id, platform)
       .then((job) => trackJob("export", job, () => setExportsReady(true)))
       .catch(() => setBusy(false));
+  }
+
+  // caption AI: genera i testi dei post per tutte le piattaforme (richiede il modello sul server)
+  function runCaption() {
+    setBusy(true);
+    setJobs((s) => ({ ...s, caption: { status: "queued", progress: 0 } }));
+    api
+      .startJob(id, "caption")
+      .then((job) => trackJob("caption", job, () => setCaptionReady(true)))
+      .catch((e) => {
+        setJobs((s) => ({ ...s, caption: { status: "failed", progress: 0, error: String(e) } }));
+        setBusy(false);
+      });
   }
 
   async function doUpload(files: File[]) {
@@ -415,6 +430,19 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           <button onClick={runExport} disabled={busy || !program}>
             Esporta {platform}
           </button>
+          <button className="ghost" onClick={runCaption} disabled={busy || cams.length === 0}>
+            Caption AI (tutte le piattaforme)
+          </button>
+          {captionReady && (
+            <div className="download-row">
+              <button
+                className="ghost"
+                onClick={() => download(`exports/${platform}.caption.txt`, `${platform}.caption.txt`)}
+              >
+                Scarica caption {platform}
+              </button>
+            </div>
+          )}
           {exportsReady && (
             <div className="download-row">
               <button className="ghost" onClick={() => download(`exports/${platform}.mp4`, `${platform}.mp4`)}>

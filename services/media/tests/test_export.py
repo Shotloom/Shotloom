@@ -141,3 +141,99 @@ def test_export_tiktok_vertical(export_project_dir: Path) -> None:
     info = probe(out)
     assert (info.width, info.height) == (1080, 1920)
     assert 9000 <= info.duration_ms <= 11000
+
+
+def test_export_mixed_resolutions(tmp_path: Path) -> None:
+    """Regressione: camere di risoluzioni diverse non devono rompere il concat.
+
+    Prima ogni segmento entrava nel concat con la risoluzione della sua sorgente →
+    "input link parameters do not match". Ora la geometria è applicata per-segmento.
+    """
+    import subprocess
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+
+    def gen(path: Path, size: str, freq: int) -> None:
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                f"testsrc=duration=4:rate=30:size={size}",
+                "-f",
+                "lavfi",
+                "-i",
+                f"sine=frequency={freq}:duration=4",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                str(path),
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+    gen(raw / "a.mp4", "640x480", 440)  # 4:3
+    gen(raw / "b.mp4", "1280x720", 880)  # 16:9, risoluzione diversa
+
+    now = "2026-01-01T00:00:00+00:00"
+    (tmp_path / "project.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "id": str(uuid.uuid4()),
+                "name": "mixed",
+                "created_at": now,
+                "updated_at": now,
+                "cameras": [
+                    {"id": "cam_a", "label": "A", "path": "raw/a.mp4", "role": "ref"},
+                    {"id": "cam_b", "label": "B", "path": "raw/b.mp4", "role": "additional"},
+                ],
+                "settings": {"language": "it", "target_platforms": ["youtube"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    clips = [
+        {
+            "camera_id": "cam_a",
+            "src_in_ms": 0,
+            "src_out_ms": 2000,
+            "timeline_in_ms": 0,
+            "timeline_out_ms": 2000,
+            "meta": None,
+        },
+        {
+            "camera_id": "cam_b",
+            "src_in_ms": 0,
+            "src_out_ms": 2000,
+            "timeline_in_ms": 2000,
+            "timeline_out_ms": 4000,
+            "meta": None,
+        },
+    ]
+    (tmp_path / "timeline").mkdir()
+    (tmp_path / "timeline" / "edit_youtube.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "platform": "youtube",
+                "tracks": [{"id": "program", "kind": "video", "role": "program", "clips": clips}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = export_project(tmp_path, "youtube")
+    info = probe(out)
+    assert (info.width, info.height) == (1920, 1080)
+    assert 3000 <= info.duration_ms <= 5000

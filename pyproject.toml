@@ -37,6 +37,7 @@ select = ["E", "F", "I", "UP", "B"]
 extend-immutable-calls = [
     "fastapi.Body",
     "fastapi.Depends",
+    "fastapi.File",
     "fastapi.Path",
     "fastapi.Query",
     "fastapi.Security",

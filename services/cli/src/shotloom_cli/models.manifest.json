@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "note": "Modelli scaricabili con `shotloom models pull`. Gli hash sha256 sono null: vengono fissati al primo download (con avviso) — riempili e committa per un pinning forte. Verifica repo/file/revision su Hugging Face prima dell'uso in produzione. L'URL è https://huggingface.co/{repo}/resolve/{revision}/{file}.",
+  "asr": {
+    "auto": true,
+    "note": "faster-whisper scarica large-v3 al primo uso in SHOTLOOM_MODELS_DIR: nessun pull necessario."
+  },
+  "caption": {
+    "env": "SHOTLOOM_CAPTION_MODEL",
+    "tiers": {
+      "baseline": [
+        {
+          "name": "qwen2.5-7b-instruct-q4",
+          "role": "weights",
+          "repo": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+          "file": "qwen2.5-7b-instruct-q4_k_m.gguf",
+          "revision": "main",
+          "sha256": null,
+          "dest": "caption/qwen2.5-7b-instruct-q4_k_m.gguf"
+        }
+      ],
+      "quality": [
+        {
+          "name": "qwen2.5-72b-instruct-q4-part1",
+          "role": "weights",
+          "repo": "Qwen/Qwen2.5-72B-Instruct-GGUF",
+          "file": "qwen2.5-72b-instruct-q4_k_m-00001-of-00002.gguf",
+          "revision": "main",
+          "sha256": null,
+          "dest": "caption/qwen2.5-72b-instruct-q4_k_m-00001-of-00002.gguf"
+        },
+        {
+          "name": "qwen2.5-72b-instruct-q4-part2",
+          "role": "weights",
+          "repo": "Qwen/Qwen2.5-72B-Instruct-GGUF",
+          "file": "qwen2.5-72b-instruct-q4_k_m-00002-of-00002.gguf",
+          "revision": "main",
+          "sha256": null,
+          "dest": "caption/qwen2.5-72b-instruct-q4_k_m-00002-of-00002.gguf"
+        }
+      ]
+    }
+  },
+  "vlm": {
+    "env": "SHOTLOOM_VLM_MODEL",
+    "clip_env": "SHOTLOOM_VLM_CLIP",
+    "tiers": {
+      "baseline": [
+        {
+          "name": "qwen2.5-vl-7b-q4",
+          "role": "weights",
+          "repo": "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF",
+          "file": "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
+          "revision": "main",
+          "sha256": null,
+          "dest": "vlm/qwen2.5-vl-7b-instruct-q4_k_m.gguf"
+        },
+        {
+          "name": "qwen2.5-vl-7b-mmproj",
+          "role": "clip",
+          "repo": "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF",
+          "file": "mmproj-Qwen2.5-VL-7B-Instruct-f16.gguf",
+          "revision": "main",
+          "sha256": null,
+          "dest": "vlm/mmproj-qwen2.5-vl-7b-instruct-f16.gguf"
+        }
+      ]
+    }
+  }
+}

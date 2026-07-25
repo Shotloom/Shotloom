@@ -14,7 +14,9 @@ class Type(StrEnum):
     analyze_sync = 'analyze_sync'
     analyze_asr = 'analyze_asr'
     analyze_scores = 'analyze_scores'
+    analyze_vlm = 'analyze_vlm'
     build_edit = 'build_edit'
+    caption = 'caption'
     export = 'export'
 
 

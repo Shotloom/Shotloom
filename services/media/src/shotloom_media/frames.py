@@ -63,3 +63,38 @@ def iter_frames(
     if rc != 0:
         err = proc.stderr.read().decode(errors="replace") if proc.stderr else ""
         raise FFmpegError(f"ffmpeg decode fallito (rc={rc}): {err.strip()[-500:]}")
+
+
+def grab_jpeg(video_path: Path | str, at_ms: int, *, width: int = 512) -> bytes:
+    """Un singolo fotogramma JPEG (RGB) a `at_ms`, scalato a `width` px.
+
+    Serve al VLM (Fase 8), che vuole immagini a colori: il decoder grayscale di
+    `iter_frames` non basta. Seek veloce con `-ss` prima di `-i`.
+    """
+    _check_binary(FFMPEG)
+    cmd = [
+        FFMPEG,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-ss",
+        f"{at_ms / 1000:.3f}",
+        "-i",
+        str(video_path),
+        "-frames:v",
+        "1",
+        "-vf",
+        f"scale={width}:-2",
+        "-f",
+        "image2pipe",
+        "-c:v",
+        "mjpeg",
+        "-q:v",
+        "3",
+        "-",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, check=False)
+    if proc.returncode != 0 or not proc.stdout:
+        err = proc.stderr.decode(errors="replace")
+        raise FFmpegError(f"ffmpeg grab fallito (rc={proc.returncode}): {err.strip()[-500:]}")
+    return proc.stdout

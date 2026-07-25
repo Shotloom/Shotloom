@@ -18,6 +18,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/shotloom_cli"]
+# il manifest modelli va nel wheel (serve a `shotloom models` anche installato)
+force-include = { "src/shotloom_cli/models.manifest.json" = "shotloom_cli/models.manifest.json" }
 
 [tool.uv.sources]
 shotloom-analysis = { workspace = true }

@@ -118,8 +118,9 @@ class JobManager:
                 await self._broadcast(job_path, final=False)
         if proc.returncode != 0:
             job = read_job(job_path)
-            if job.status == Status.running:
-                # worker morto prima di scrivere l'esito
+            # worker morto prima di scrivere un esito (crash, o argparse che rifiuta
+            # gli argomenti prima ancora di passare a running): non resti appeso a queued
+            if job.status not in (Status.succeeded, Status.failed, Status.cancelled):
                 job.status = Status.failed
                 err = (await proc.stderr.read()).decode(errors="replace") if proc.stderr else ""
                 job.error = f"worker terminato (rc={proc.returncode}): {err[-500:]}"

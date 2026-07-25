@@ -21,18 +21,22 @@ from shotloom_types.timeline import Role, Timeline
 from .ffmpeg import FFMPEG, run_ffmpeg
 
 
-def _video_chain(profile: PlatformProfile) -> str:
-    """Da [vcat] a [vout] nelle dimensioni del profilo."""
+def _fit_geometry(profile: PlatformProfile) -> str:
+    """Porta UN segmento alla geometria del profilo.
+
+    Applicato a ogni clip *prima* del concat: così tutti i segmenti hanno stessa
+    risoluzione/SAR/pixel format e il concat regge anche con camere di risoluzioni
+    diverse (altrimenti fallisce con "input link parameters do not match").
+    """
     if profile.aspect == "9:16":
         # v1: center crop; crop smart su volto/azione in fase successiva
-        return (
-            f"[vcat]crop=ih*{profile.width}/{profile.height}:ih,"
-            f"scale={profile.width}:{profile.height},setsar=1[vout]"
+        geom = f"crop=ih*{profile.width}/{profile.height}:ih,scale={profile.width}:{profile.height}"
+    else:
+        geom = (
+            f"scale={profile.width}:{profile.height}:force_original_aspect_ratio=decrease,"
+            f"pad={profile.width}:{profile.height}:(ow-iw)/2:(oh-ih)/2"
         )
-    return (
-        f"[vcat]scale={profile.width}:{profile.height}:force_original_aspect_ratio=decrease,"
-        f"pad={profile.width}:{profile.height}:(ow-iw)/2:(oh-ih)/2,setsar=1[vout]"
-    )
+    return f"{geom},setsar=1,format=yuv420p"
 
 
 def _has_encoder(name: str) -> bool:
@@ -77,6 +81,19 @@ def export_project(
         raise ValueError(f"timeline {platform} senza clip")
     duration_ms = max(c.timeline_out_ms for c in program.clips)
 
+    # l'audio segue la traccia mix della timeline (che rispetta l'offset dell'hook
+    # sugli shorts); fallback: cam ref da 0 per timeline senza traccia audio
+    mix = next((t for t in timeline.tracks if t.role == Role.mix and t.clips), None)
+    if mix is not None:
+        audio_clip = mix.clips[0]
+        audio_cam, audio_in_ms, audio_out_ms = (
+            audio_clip.camera_id,
+            audio_clip.src_in_ms,
+            audio_clip.src_out_ms,
+        )
+    else:
+        audio_cam, audio_in_ms, audio_out_ms = ref_id, 0, duration_ms
+
     inputs: list[Path] = []
     input_idx: dict[str, int] = {}
 
@@ -90,17 +107,17 @@ def export_project(
 
     parts: list[str] = []
     labels: list[str] = []
+    geom = _fit_geometry(profile)
     for i, clip in enumerate(program.clips):
         n = idx(clip.camera_id)
         parts.append(
             f"[{n}:v]trim=start={clip.src_in_ms / 1000:.3f}:end={clip.src_out_ms / 1000:.3f},"
-            f"setpts=PTS-STARTPTS[v{i}]"
+            f"setpts=PTS-STARTPTS,{geom}[v{i}]"
         )
         labels.append(f"[v{i}]")
-    parts.append(f"{''.join(labels)}concat=n={len(program.clips)}:v=1:a=0[vcat]")
-    parts.append(_video_chain(profile))
+    parts.append(f"{''.join(labels)}concat=n={len(program.clips)}:v=1:a=0[vout]")
     parts.append(
-        f"[{idx(ref_id)}:a]atrim=start=0:end={duration_ms / 1000:.3f},"
+        f"[{idx(audio_cam)}:a]atrim=start={audio_in_ms / 1000:.3f}:end={audio_out_ms / 1000:.3f},"
         f"asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
     )
 
@@ -125,7 +142,8 @@ def export_project(
     srt_src = project_dir / "analysis" / "transcript.srt"
     if srt_src.is_file():
         shutil.copy2(srt_src, exports / f"{platform}.srt")
-    (exports / f"{platform}.caption.txt").write_text(
-        _caption_stub(project.name, platform), encoding="utf-8"
-    )
+    # non sovrascrivere una caption vera già generata (Fase 8: shotloom edit caption)
+    caption_path = exports / f"{platform}.caption.txt"
+    if not caption_path.is_file():
+        caption_path.write_text(_caption_stub(project.name, platform), encoding="utf-8")
     return out

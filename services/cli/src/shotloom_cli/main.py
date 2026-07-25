@@ -79,6 +79,59 @@ def _cmd_edit_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_analysis_vlm(args: argparse.Namespace) -> int:
+    # import lazy: default_vlm_scorer carica il GGUF (extra `vlm`), solo qui
+    from shotloom_analysis.vlm import default_vlm_scorer, refine_scores_with_vlm
+
+    result = refine_scores_with_vlm(
+        args.project_dir,
+        scorer=default_vlm_scorer(),
+        margin=args.margin,
+        max_candidates=args.max_candidates,
+    )
+    refined = sum(1 for b in result.buckets if any(s.vlm is not None for s in b.scores.values()))
+    print(f"  VLM applicato a {refined} bucket candidati")
+    print(f"OK: scores aggiornati in {args.project_dir}/analysis/shot_scores.json")
+    return 0
+
+
+def _cmd_edit_caption(args: argparse.Namespace) -> int:
+    from shotloom_edit.caption import build_captions, default_caption_model
+
+    names = args.platforms.split(",") if args.platforms else None
+    captions = build_captions(
+        args.project_dir, names, model=default_caption_model(), language=args.language
+    )
+    for name in captions:
+        print(f"  {name}: exports/{name}.caption.txt")
+    print(f"OK: caption in {args.project_dir}/exports/")
+    return 0
+
+
+def _cmd_models_pull(args: argparse.Namespace) -> int:
+    from . import models
+
+    targets = args.only.split(",") if args.only else ["caption", "vlm"]
+    paths = models.pull(targets=targets, tier=args.tier, dest_dir=args.models_dir)
+    print(f"OK: {len(paths)} file in {models.models_dir(args.models_dir)}")
+    return 0
+
+
+def _cmd_models_list(args: argparse.Namespace) -> int:
+    from . import models
+
+    manifest = models.load_manifest()
+    for target in ("asr", "caption", "vlm"):
+        spec = manifest.get(target, {})
+        if spec.get("auto"):
+            print(f"{target}: auto — {spec.get('note', '')}")
+            continue
+        print(f"{target} (env {spec.get('env', '')}):")
+        for tier, entries in spec.get("tiers", {}).items():
+            print(f"  {tier}: " + ", ".join(e["name"] for e in entries))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="shotloom", description="Shotloom CLI")
     sub = parser.add_subparsers(dest="domain", required=True)
@@ -137,6 +190,17 @@ def build_parser() -> argparse.ArgumentParser:
     scores_p.add_argument("--bucket-ms", type=int, default=1000, help="dimensione bucket (ms)")
     scores_p.set_defaults(func=_cmd_analysis_scores)
 
+    vlm_p = analysis_sub.add_parser(
+        "vlm",
+        help="Affina la scelta camera col VLM sui bucket incerti → shot_scores.json",
+    )
+    vlm_p.add_argument("project_dir", type=Path, help="cartella progetto")
+    vlm_p.add_argument("--margin", type=float, default=0.15, help="soglia gap top1-top2")
+    vlm_p.add_argument(
+        "--max-candidates", type=int, default=60, help="tetto chiamate VLM per progetto"
+    )
+    vlm_p.set_defaults(func=_cmd_analysis_vlm)
+
     edit = sub.add_parser("edit", help="rough cut + profili piattaforma")
     edit_sub = edit.add_subparsers(dest="command", required=True)
     build_p = edit_sub.add_parser(
@@ -151,6 +215,45 @@ def build_parser() -> argparse.ArgumentParser:
     )
     build_p.set_defaults(func=_cmd_edit_build)
 
+    caption_p = edit_sub.add_parser(
+        "caption",
+        help="Genera le caption dei post per piattaforma (LLM) → exports/<platform>.caption.txt",
+    )
+    caption_p.add_argument("project_dir", type=Path, help="cartella progetto")
+    caption_p.add_argument(
+        "--platforms",
+        default=None,
+        help="lista separata da virgole (default: target_platforms del progetto)",
+    )
+    caption_p.add_argument(
+        "--language", default=None, help="lingua caption (default: settings del progetto)"
+    )
+    caption_p.set_defaults(func=_cmd_edit_caption)
+
+    models_p = sub.add_parser("models", help="scarica/elenca i modelli GGUF (VLM, caption)")
+    models_sub = models_p.add_subparsers(dest="command", required=True)
+    pull_p = models_sub.add_parser(
+        "pull", help="Scarica i modelli nel volume/cartella modelli (una volta)"
+    )
+    pull_p.add_argument(
+        "--tier",
+        choices=["baseline", "quality"],
+        default="baseline",
+        help="baseline (7B, 32GB) o quality (70B, 128GB/GPU grossa)",
+    )
+    pull_p.add_argument(
+        "--only", default=None, help="domini separati da virgola (default: caption,vlm)"
+    )
+    pull_p.add_argument(
+        "--models-dir",
+        type=Path,
+        default=None,
+        help="cartella modelli (default: SHOTLOOM_MODELS_DIR)",
+    )
+    pull_p.set_defaults(func=_cmd_models_pull)
+    list_p = models_sub.add_parser("list", help="Elenca i modelli disponibili nel manifest")
+    list_p.set_defaults(func=_cmd_models_list)
+
     return parser
 
 
@@ -162,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (FFmpegError, FileNotFoundError, ValueError) as exc:
+    except (FFmpegError, OSError, ValueError, RuntimeError) as exc:
         print(f"errore: {exc}", file=sys.stderr)
         return 1
 

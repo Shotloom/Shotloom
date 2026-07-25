@@ -5,6 +5,7 @@ description = "Shotloom API: orchestrazione job, HTTP/WS, serve la web app"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "fastapi>=0.115.0",
+    "python-multipart>=0.0.9",
     "shotloom-analysis",
     "shotloom-edit",
     "shotloom-media",
