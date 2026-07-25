@@ -24,7 +24,7 @@ import { computeSteps } from "./steps";
 import type { Job } from "../../../packages/shared/typescript/job";
 import type { Project } from "../../../packages/shared/typescript/project";
 import type { SyncResult } from "../../../packages/shared/typescript/sync";
-import type { Timeline } from "../../../packages/shared/typescript/timeline";
+import type { Clip, Timeline } from "../../../packages/shared/typescript/timeline";
 
 const PLATFORMS = ["youtube", "tiktok", "instagram", "facebook"];
 
@@ -133,6 +133,44 @@ function readRecents(): Recent[] {
 function pushRecent(r: Recent): void {
   const list = [r, ...readRecents().filter((x) => x.id !== r.id)].slice(0, 8);
   localStorage.setItem(RECENTS_KEY, JSON.stringify(list));
+}
+
+// ricontiguizza la program track: timeline_in/out consecutivi dalle durate (dopo split/ripple)
+function retime(clips: Clip[]): Clip[] {
+  let cursor = 0;
+  return clips.map((c) => {
+    const dur = c.src_out_ms - c.src_in_ms;
+    const nc = { ...c, timeline_in_ms: cursor, timeline_out_ms: cursor + dur };
+    cursor += dur;
+    return nc;
+  });
+}
+
+// deriva la traccia audio dalla program: ref-audio contigua dove il ref-time e'
+// contiguo, con un taglio dove un ripple ha rimosso contenuto (#23) -> l'audio segue gli edit
+function rebuildMix(program: Clip[], offsets: Record<string, number>, refId: string): Clip[] {
+  const mix: Clip[] = [];
+  let lastRefOut = -1;
+  for (const c of program) {
+    const off = offsets[c.camera_id] ?? 0;
+    const rin = Math.max(0, c.src_in_ms + off); // istante ref del contenuto
+    const dur = c.src_out_ms - c.src_in_ms;
+    const prev = mix[mix.length - 1];
+    if (prev && lastRefOut === rin && prev.timeline_out_ms === c.timeline_in_ms) {
+      prev.src_out_ms += dur;
+      prev.timeline_out_ms = c.timeline_out_ms;
+    } else {
+      mix.push({
+        camera_id: refId,
+        src_in_ms: rin,
+        src_out_ms: rin + dur,
+        timeline_in_ms: c.timeline_in_ms,
+        timeline_out_ms: c.timeline_out_ms,
+      });
+    }
+    lastRefOut = rin + dur;
+  }
+  return mix;
 }
 
 function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
@@ -473,6 +511,12 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     return syncRef.current;
   }
 
+  // precarica gli offset: servono a rideriva l'audio dopo split/ripple (#23)
+  useEffect(() => {
+    void offsets();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
   function mutateProgram(mutate: (clips: Timeline["tracks"][number]["clips"]) => void) {
     setTimeline((tl) => {
       if (!tl) return tl;
@@ -487,6 +531,54 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       };
     });
     setDirty(true);
+  }
+
+  // edit strutturali (#23): trasforma la program, ricontiguizza e rideriva l'audio (mix)
+  function applyProgramEdit(transform: (clips: Clip[]) => Clip[]) {
+    setTimeline((tl) => {
+      if (!tl) return tl;
+      const program = tl.tracks.find((t) => t.role === "program");
+      if (!program) return tl;
+      const newClips = retime(transform([...program.clips]));
+      const refId =
+        project?.cameras.find((c) => c.role === "ref")?.id ?? project?.cameras[0]?.id ?? "";
+      const mixClips = rebuildMix(newClips, syncRef.current ?? {}, refId);
+      return {
+        ...tl,
+        tracks: tl.tracks.map((t) => {
+          if (t.role === "program") return { ...t, clips: newClips };
+          if (t.role === "mix") return { ...t, clips: mixClips };
+          return t;
+        }),
+      };
+    });
+    setDirty(true);
+  }
+
+  // dividi la clip sotto il playhead in due
+  function splitAtPlayhead() {
+    applyProgramEdit((clips) => {
+      const at = playheadMs;
+      const i = clips.findIndex((c) => at > c.timeline_in_ms && at < c.timeline_out_ms);
+      if (i < 0) return clips;
+      const c = clips[i];
+      const srcSplit = c.src_in_ms + (at - c.timeline_in_ms);
+      return [
+        ...clips.slice(0, i),
+        { ...c, src_out_ms: srcSplit },
+        { ...c, src_in_ms: srcSplit },
+        ...clips.slice(i + 1),
+      ];
+    });
+    setSelected(null);
+  }
+
+  // elimina la clip selezionata chiudendo il buco: l'audio salta il pezzo rimosso
+  function rippleDelete() {
+    if (selected === null) return;
+    const i = selected;
+    applyProgramEdit((clips) => clips.filter((_, j) => j !== i));
+    setSelected(null);
   }
 
   // swap cam rispettando gli offset di sync: t_cam = t_ref - offset
@@ -607,6 +699,16 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           </div>
         )}
         <div className="timeline-actions">
+          <button onClick={splitAtPlayhead} disabled={!program} title="Dividi la clip al playhead">
+            ✂ Dividi
+          </button>
+          <button
+            onClick={rippleDelete}
+            disabled={selected === null}
+            title="Elimina la clip selezionata e chiudi il buco"
+          >
+            🗑 Elimina (ripple)
+          </button>
           <button onClick={() => void saveTimeline()} disabled={!dirty}>
             Salva override
           </button>

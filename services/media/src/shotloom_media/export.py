@@ -82,17 +82,13 @@ def export_project(
     duration_ms = max(c.timeline_out_ms for c in program.clips)
 
     # l'audio segue la traccia mix della timeline (che rispetta l'offset dell'hook
-    # sugli shorts); fallback: cam ref da 0 per timeline senza traccia audio
+    # sugli shorts). Può avere N clip (dopo trim/split/ripple, #23: ogni segmento
+    # program ha il suo pezzo audio); fallback: cam ref da 0 se la traccia manca.
     mix = next((t for t in timeline.tracks if t.role == Role.mix and t.clips), None)
     if mix is not None:
-        audio_clip = mix.clips[0]
-        audio_cam, audio_in_ms, audio_out_ms = (
-            audio_clip.camera_id,
-            audio_clip.src_in_ms,
-            audio_clip.src_out_ms,
-        )
+        audio_segments = [(c.camera_id, c.src_in_ms, c.src_out_ms) for c in mix.clips]
     else:
-        audio_cam, audio_in_ms, audio_out_ms = ref_id, 0, duration_ms
+        audio_segments = [(ref_id, 0, duration_ms)]
 
     inputs: list[Path] = []
     input_idx: dict[str, int] = {}
@@ -116,10 +112,19 @@ def export_project(
         )
         labels.append(f"[v{i}]")
     parts.append(f"{''.join(labels)}concat=n={len(program.clips)}:v=1:a=0[vout]")
-    parts.append(
-        f"[{idx(audio_cam)}:a]atrim=start={audio_in_ms / 1000:.3f}:end={audio_out_ms / 1000:.3f},"
-        f"asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
-    )
+
+    a_labels: list[str] = []
+    for j, (a_cam, a_in, a_out) in enumerate(audio_segments):
+        parts.append(
+            f"[{idx(a_cam)}:a]atrim=start={a_in / 1000:.3f}:end={a_out / 1000:.3f},"
+            f"asetpts=PTS-STARTPTS[a{j}]"
+        )
+        a_labels.append(f"[a{j}]")
+    if len(a_labels) == 1:
+        parts.append(f"{a_labels[0]}loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+    else:
+        parts.append(f"{''.join(a_labels)}concat=n={len(a_labels)}:v=0:a=1[acat]")
+        parts.append("[acat]loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
 
     args: list[str] = []
     for path in inputs:

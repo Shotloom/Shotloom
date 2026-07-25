@@ -143,6 +143,69 @@ def test_export_tiktok_vertical(export_project_dir: Path) -> None:
     assert 9000 <= info.duration_ms <= 11000
 
 
+def test_export_multi_segment_audio(export_project_dir: Path) -> None:
+    """#23: dopo un ripple la traccia mix ha piu segmenti audio → trim+concat+loudnorm."""
+    tl = {
+        "schema_version": "1.0",
+        "platform": "facebook",
+        "tracks": [
+            {
+                "id": "program",
+                "kind": "video",
+                "role": "program",
+                "clips": [
+                    {
+                        "camera_id": "cam_a",
+                        "src_in_ms": 0,
+                        "src_out_ms": 3000,
+                        "timeline_in_ms": 0,
+                        "timeline_out_ms": 3000,
+                        "meta": None,
+                    },
+                    {
+                        "camera_id": "cam_b",
+                        "src_in_ms": 6000,
+                        "src_out_ms": 9000,
+                        "timeline_in_ms": 3000,
+                        "timeline_out_ms": 6000,
+                        "meta": None,
+                    },
+                ],
+            },
+            {
+                "id": "audio_mix",
+                "kind": "audio",
+                "role": "mix",
+                "clips": [
+                    {
+                        "camera_id": "cam_a",
+                        "src_in_ms": 0,
+                        "src_out_ms": 3000,
+                        "timeline_in_ms": 0,
+                        "timeline_out_ms": 3000,
+                        "meta": None,
+                    },
+                    {
+                        "camera_id": "cam_a",
+                        "src_in_ms": 6000,
+                        "src_out_ms": 9000,
+                        "timeline_in_ms": 3000,
+                        "timeline_out_ms": 6000,
+                        "meta": None,
+                    },
+                ],
+            },
+        ],
+    }
+    (export_project_dir / "timeline" / "edit_facebook.json").write_text(
+        json.dumps(tl), encoding="utf-8"
+    )
+    out = export_project(export_project_dir, "facebook")
+    info = probe(out)
+    assert info.has_audio
+    assert 5000 <= info.duration_ms <= 7000  # 6s (3 + 3), audio concatenato
+
+
 def test_export_mixed_resolutions(tmp_path: Path) -> None:
     """Regressione: camere di risoluzioni diverse non devono rompere il concat.
 
