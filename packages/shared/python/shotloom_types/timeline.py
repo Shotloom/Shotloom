@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, conint
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, confloat, conint
 
 
 class Platform(StrEnum):
@@ -28,6 +28,16 @@ class Role(StrEnum):
     subtitles = 'subtitles'
 
 
+class Crop(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    x: confloat(ge=0.0, le=1.0)
+    y: confloat(ge=0.0, le=1.0)
+    w: confloat(ge=0.0, le=1.0)
+    h: confloat(ge=0.0, le=1.0)
+
+
 class Meta(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -35,6 +45,11 @@ class Meta(BaseModel):
     ai_generated: bool | None = True
     user_locked: bool | None = False
     reason: str | None = None
+    crop: Crop | None = Field(
+        default=None,
+        description='Viewport virtuale (#18): rect normalizzato 0-1 sul sorgente; null = full frame.',
+        title='Crop',
+    )
 
 
 class Clip(BaseModel):

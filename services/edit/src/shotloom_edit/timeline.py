@@ -19,7 +19,7 @@ from shotloom_types.io import atomic_write_json, load_project
 from shotloom_types.project import EditRhythm, Project
 from shotloom_types.shot_scores import CameraScores, ScoreBucket, ShotScores
 from shotloom_types.sync import SyncResult
-from shotloom_types.timeline import Clip, Kind, Meta, Platform, Role, Timeline, Track
+from shotloom_types.timeline import Clip, Crop, Kind, Meta, Platform, Role, Timeline, Track
 
 from .otio_writer import write_otio
 from .profiles import PROFILES, PlatformProfile
@@ -280,6 +280,61 @@ def _select_teaser(
     return [segs[i] for i in sorted(chosen)], True
 
 
+# --- single-cam: viewport virtuali (wide/close) da un solo master (#18) ---
+CLOSE_ZOOM_MIN, CLOSE_ZOOM_MAX = 0.4, 0.8
+FaceBoxes = dict[int, tuple[float, float, float, float]]
+
+
+def _close_crop(box: tuple[float, float, float, float]) -> Crop:
+    """Rect di 'close' attorno al volto (aspect del full frame preservato)."""
+    cx, cy, _fw, fh = box
+    z = min(CLOSE_ZOOM_MAX, max(CLOSE_ZOOM_MIN, fh * 3.5))
+    x = min(1 - z, max(0.0, cx - z / 2))
+    y = min(1 - z, max(0.0, cy - z / 2))
+    return Crop(x=round(x, 4), y=round(y, 4), w=round(z, 4), h=round(z, 4))
+
+
+def _median_face_box(
+    face_boxes: FaceBoxes, i: int, j: int
+) -> tuple[float, float, float, float] | None:
+    present = [face_boxes[k] for k in range(i, j) if k in face_boxes]
+    if not present:
+        return None
+    present.sort(key=lambda b: b[0])  # per cx
+    return present[len(present) // 2]
+
+
+def _single_cam_segments(
+    buckets: list[ScoreBucket], profile: PlatformProfile, bucket_ms: int, face_boxes: FaceBoxes
+) -> list[tuple[int, int, Crop | None, str]]:
+    """Rough cut da un solo video: alterna wide (full) e close (sul volto), mai zoom
+    cieco — il close esiste solo se c'è un volto rilevato in quel blocco (#18)."""
+    max_hold = max(1, profile.max_hold_ms // bucket_ms)
+    total = len(buckets)
+    raw: list[tuple[int, int, Crop | None, str]] = []
+    i = idx = 0
+    while i < total:
+        j = min(i + max_hold, total)
+        if idx % 2 == 0:  # parte wide: stabilisce la scena, poi alterna
+            raw.append((i, j, None, "single: wide"))
+        else:
+            box = _median_face_box(face_boxes, i, j)
+            if box is not None:
+                raw.append((i, j, _close_crop(box), "single: close (volto)"))
+            else:
+                raw.append((i, j, None, "single: wide (nessun volto)"))
+        i, idx = j, idx + 1
+    # unisci wide adiacenti (es. close→wide per volto mancante): niente tagli a vuoto
+    merged: list[tuple[int, int, Crop | None, str]] = []
+    for seg in raw:
+        if merged and merged[-1][2] is None and seg[2] is None:
+            s = merged[-1]
+            merged[-1] = (s[0], seg[1], None, s[3])
+        else:
+            merged.append(seg)
+    return [(t0 * bucket_ms, t1 * bucket_ms, crop, reason) for t0, t1, crop, reason in merged]
+
+
 def _reason(bucket: ScoreBucket, cam_id: str) -> str:
     s = bucket.scores.get(cam_id)
     if s is None:
@@ -419,6 +474,49 @@ def _build_mix(
     ]
 
 
+def _build_single_cam(
+    project: Project,
+    profile: PlatformProfile,
+    buckets: list[ScoreBucket],
+    bucket_ms: int,
+    offsets: dict[str, int],
+    face_boxes: FaceBoxes,
+    locked_clips: list[Clip] | None,
+    audio_mode: str,
+) -> Timeline:
+    """Timeline da un solo master: program con viewport (crop) su una traccia continua."""
+    cam = project.cameras[0]
+    program_clips = [
+        Clip(
+            camera_id=cam.id,
+            src_in_ms=t0,
+            src_out_ms=t1,
+            timeline_in_ms=t0,
+            timeline_out_ms=t1,
+            meta=Meta(ai_generated=True, user_locked=False, reason=reason, crop=crop),
+        )
+        for t0, t1, crop, reason in _single_cam_segments(buckets, profile, bucket_ms, face_boxes)
+    ]
+    program_clips = _apply_locks(program_clips, locked_clips or [])
+    total = program_clips[-1].timeline_out_ms if program_clips else 0
+    ref_clip = Clip(
+        camera_id=cam.id, src_in_ms=0, src_out_ms=total, timeline_in_ms=0, timeline_out_ms=total
+    )
+    mix = _build_mix(program_clips, cam.id, 0, total, offsets, audio_mode, None, teaser=False)
+    tracks = [
+        Track(id="program", kind=Kind.video, role=Role.program, clips=program_clips),
+        Track(
+            id=f"ref_{cam.id}",
+            kind=Kind.video,
+            role=Role.camera_reference,
+            camera_id=cam.id,
+            clips=[ref_clip],
+        ),
+        Track(id="audio_mix", kind=Kind.audio, role=Role.mix, clips=mix),
+    ]
+    return Timeline(schema_version="1.0", platform=Platform(profile.platform), tracks=tracks)
+
+
 def build_timeline(
     project: Project,
     sync: SyncResult,
@@ -431,6 +529,7 @@ def build_timeline(
     duration_target_ms: int | None = None,
     rhythm: EditRhythm | None = None,
     roles: dict[str, str | None] | None = None,
+    face_boxes: FaceBoxes | None = None,
 ) -> Timeline:
     bucket_ms = scores.bucket_ms
     buckets = scores.buckets
@@ -439,6 +538,21 @@ def build_timeline(
     ref_id = sync.ref_camera_id
     offsets = sync.offsets_ms
     profile = _effective_profile(profile, rhythm)  # preset ritmo + override (#4)
+
+    # single-cam (#18): un solo master → viewport virtuali (wide/close) invece di
+    # cambi camera. Stesso editor/timeline/export, multicam invariato.
+    if len(project.cameras) == 1:
+        return _build_single_cam(
+            project,
+            profile,
+            buckets,
+            bucket_ms,
+            offsets,
+            face_boxes or {},
+            locked_clips,
+            audio_mode,
+        )
+
     start_idx = _hook_start(buckets, profile, bucket_ms)
 
     # strategia di montaggio (#4): speaker_follow se i ruoli lo permettono, altrimenti score
@@ -561,6 +675,13 @@ def build_timelines(
         c.id: (str(c.edit_role) if getattr(c, "edit_role", None) else None) for c in project.cameras
     }
 
+    # single-cam (#18): traccia del volto per i viewport (se calcolata dallo scoring)
+    face_boxes: FaceBoxes | None = None
+    faces_path = analysis / "faces.json"
+    if len(project.cameras) == 1 and faces_path.is_file():
+        data = json.loads(faces_path.read_text(encoding="utf-8"))
+        face_boxes = {int(k): tuple(v) for k, v in data.get("boxes", {}).items()}  # type: ignore[misc]
+
     out_dir = project_dir / "timeline"
     out_dir.mkdir(parents=True, exist_ok=True)
     media_paths = {c.id: c.path for c in project.cameras}
@@ -584,6 +705,7 @@ def build_timelines(
             duration_target_ms=d_target,
             rhythm=rhythm,
             roles=roles,
+            face_boxes=face_boxes,
         )
         atomic_write_json(
             out_dir / f"edit_{name}.json",

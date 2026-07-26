@@ -18,7 +18,7 @@ from pathlib import Path
 from shotloom_edit.profiles import PROFILES, PlatformProfile
 from shotloom_types.io import load_project, ref_camera
 from shotloom_types.project import Project
-from shotloom_types.timeline import Role, Timeline
+from shotloom_types.timeline import Crop, Role, Timeline
 
 from .ffmpeg import FFMPEG, run_ffmpeg
 from .probe import probe
@@ -55,6 +55,17 @@ def _smart_crop_geom(profile: PlatformProfile, cx: float) -> str:
     # x usa out_w (= larghezza del crop); virgole dell'espressione escape con \,
     x = f"clip(in_w*{cx:.4f}-out_w/2\\,0\\,in_w-out_w)"
     return f"crop={w}:in_h:x={x}:y=0,scale={profile.width}:{profile.height},setsar=1,format=yuv420p"
+
+
+def _viewport_geom(profile: PlatformProfile, crop: Crop) -> str:
+    """Geometria per un viewport virtuale single-cam (#18): pre-crop del rect normalizzato
+    (aspect del sorgente preservato), poi fit nel frame della piattaforma."""
+    pre = f"crop=in_w*{crop.w:.4f}:in_h*{crop.h:.4f}:in_w*{crop.x:.4f}:in_h*{crop.y:.4f}"
+    fit = (
+        f"scale={profile.width}:{profile.height}:force_original_aspect_ratio=decrease,"
+        f"pad={profile.width}:{profile.height}:(ow-iw)/2:(oh-ih)/2"
+    )
+    return f"{pre},{fit},setsar=1,format=yuv420p"
 
 
 def _subtitle_style(profile: PlatformProfile) -> str:
@@ -253,7 +264,10 @@ def export_project(
     smart = profile.aspect == "9:16"  # crop verticale che segue il volto (#19)
     for i, clip in enumerate(program.clips):
         n = idx(clip.camera_id)
-        if smart:
+        viewport = clip.meta.crop if clip.meta else None
+        if viewport is not None:  # single-cam viewport (#18): rispetta il crop del clip
+            clip_geom = _viewport_geom(profile, viewport)
+        elif smart:
             cx = crop_center_x(cam_paths[clip.camera_id], clip.src_in_ms, clip.src_out_ms)
             clip_geom = _smart_crop_geom(profile, cx)
         else:

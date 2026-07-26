@@ -6,6 +6,16 @@
  */
 
 /**
+ * Viewport virtuale (#18): rect normalizzato 0-1 sul sorgente; null = full frame.
+ */
+export type Crop = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+} | null;
+
+/**
  * Timeline di montaggio per piattaforma (timeline/edit_<platform>.json).
  */
 export interface Timeline {
@@ -33,4 +43,5 @@ export interface ClipMeta {
   ai_generated?: boolean;
   user_locked?: boolean;
   reason?: string | null;
+  crop?: Crop;
 }

@@ -47,7 +47,21 @@
                   "properties": {
                     "ai_generated": { "type": "boolean", "default": true },
                     "user_locked": { "type": "boolean", "default": false },
-                    "reason": { "type": ["string", "null"], "default": null }
+                    "reason": { "type": ["string", "null"], "default": null },
+                    "crop": {
+                      "type": ["object", "null"],
+                      "title": "Crop",
+                      "default": null,
+                      "description": "Viewport virtuale (#18): rect normalizzato 0-1 sul sorgente; null = full frame.",
+                      "properties": {
+                        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+                        "y": { "type": "number", "minimum": 0, "maximum": 1 },
+                        "w": { "type": "number", "minimum": 0, "maximum": 1 },
+                        "h": { "type": "number", "minimum": 0, "maximum": 1 }
+                      },
+                      "required": ["x", "y", "w", "h"],
+                      "additionalProperties": false
+                    }
                   },
                   "additionalProperties": false
                 }

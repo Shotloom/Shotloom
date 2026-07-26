@@ -9,9 +9,13 @@ Se non trova volti torna al centro (0.5) → comportamento invariato.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
+from shotloom_types.io import atomic_write_json, load_project, ref_camera
+
+from .probe import probe
 
 SAMPLES = 3  # frame campionati per clip: pochi bastano (persona ~ferma per camera)
 _cascade: cv2.CascadeClassifier | None = None
@@ -66,3 +70,52 @@ def crop_center_x(
         return 0.5
     xs.sort()
     return xs[len(xs) // 2]
+
+
+def face_box(frame: np.ndarray) -> tuple[float, float, float, float] | None:
+    """Box del volto più grande, normalizzato: (cx, cy, w, h) in 0..1; None se nessuno."""
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    faces = _face_cascade().detectMultiScale(
+        gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40)
+    )
+    if len(faces) == 0:
+        return None
+    x, y, w, h = (int(v) for v in max(faces, key=lambda f: int(f[2]) * int(f[3])))
+    fh, fw = frame.shape[0], frame.shape[1]
+    return ((x + w / 2) / fw, (y + h / 2) / fh, w / fw, h / fh)
+
+
+def build_face_track(project_dir: Path | str, bucket_ms: int = 1000) -> Path:
+    """Traccia del volto per bucket sul video master (#18) → analysis/faces.json.
+
+    Serve al montaggio single-cam per proporre viewport (close sul parlante) senza
+    zoom cieco. Box mancanti (nessun volto rilevato) semplicemente non compaiono.
+    """
+    project_dir = Path(project_dir)
+    project = load_project(project_dir)
+    cam = ref_camera(project)
+    info = probe(project_dir / cam.path)
+    n_buckets = max(1, info.duration_ms // bucket_ms)
+    cap = cv2.VideoCapture(str(project_dir / cam.path))
+    boxes: dict[str, list[float]] = {}
+    try:
+        for i in range(n_buckets):
+            cap.set(cv2.CAP_PROP_POS_MSEC, i * bucket_ms + bucket_ms / 2)
+            ok, frame = cap.read()
+            if not ok:
+                continue
+            box = face_box(frame)
+            if box is not None:
+                boxes[str(i)] = [round(v, 4) for v in box]
+    finally:
+        cap.release()
+    result: dict[str, Any] = {
+        "schema_version": "1.0",
+        "camera_id": cam.id,
+        "bucket_ms": bucket_ms,
+        "boxes": boxes,
+    }
+    out = project_dir / "analysis" / "faces.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(out, result)
+    return out

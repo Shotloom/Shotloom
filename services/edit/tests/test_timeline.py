@@ -435,3 +435,54 @@ def test_rhythm_preset_punchy_cuts_more_than_default() -> None:
         ).clips  # type: ignore[union-attr]
     )
     assert n_punchy > n_default
+
+
+# --- single-cam viewport (#18) ------------------------------------------------
+
+
+def _project1() -> Project:
+    return Project.model_validate(
+        {
+            "schema_version": "1.0",
+            "id": str(uuid.uuid4()),
+            "name": "solo",
+            "created_at": "2026-01-01T00:00:00+00:00",
+            "updated_at": "2026-01-01T00:00:00+00:00",
+            "cameras": [{"id": "cam_a", "label": "A", "path": "raw/a.mp4", "role": "ref"}],
+            "settings": {"language": "it", "target_platforms": ["youtube"]},
+        }
+    )
+
+
+def _sync1() -> SyncResult:
+    return SyncResult(
+        schema_version="1.0",
+        ref_camera_id="cam_a",
+        offsets_ms={"cam_a": 0},
+        confidence={},
+        method=Method.audio_xcorr,
+    )
+
+
+def test_single_cam_alternates_wide_and_close() -> None:
+    scores = _scores(["cam_a"] * 12)  # 12s, YouTube max_hold 6s → blocchi [0,6),[6,12)
+    faces = {8: (0.5, 0.4, 0.2, 0.3)}  # volto nel 2° blocco → close
+    tl = build_timeline(_project1(), _sync1(), scores, YOUTUBE, face_boxes=faces)
+    clips = _program(tl).clips  # type: ignore[union-attr]
+    assert len(clips) == 2
+    assert clips[0].meta and clips[0].meta.crop is None  # wide
+    assert clips[1].meta and clips[1].meta.crop is not None  # close sul volto
+    assert "wide" in (clips[0].meta.reason or "") and "close" in (clips[1].meta.reason or "")
+    assert all(c.camera_id == "cam_a" for c in clips)
+    assert clips[0].timeline_out_ms == clips[1].timeline_in_ms == 6000
+    mix = next(t for t in tl.tracks if t.role == Role.mix).clips
+    assert len(mix) == 1 and mix[0].camera_id == "cam_a"  # audio continuo dal master
+
+
+def test_single_cam_no_faces_stays_wide() -> None:
+    scores = _scores(["cam_a"] * 12)
+    tl = build_timeline(_project1(), _sync1(), scores, YOUTUBE, face_boxes={})
+    clips = _program(tl).clips  # type: ignore[union-attr]
+    # nessun volto → niente close finto (no zoom cieco); blocchi wide uniti
+    assert len(clips) == 1
+    assert all(c.meta and c.meta.crop is None for c in clips)

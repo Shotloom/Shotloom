@@ -89,9 +89,14 @@ def _ingest(project_dir: Path, params: dict[str, str]) -> None:
 
 def _scores(project_dir: Path, params: dict[str, str]) -> None:
     from shotloom_analysis.audio_quality import analyze_audio_quality
+    from shotloom_types.io import load_project
 
     score_project(project_dir)
     analyze_audio_quality(project_dir)  # per la modalità best_mic (#2)
+    if len(load_project(project_dir).cameras) == 1:  # viewport single-cam (#18)
+        from shotloom_media.smartcrop import build_face_track
+
+        build_face_track(project_dir)
 
 
 def _vlm(project_dir: Path, params: dict[str, str]) -> None:

@@ -584,3 +584,12 @@ def test_smart_crop_geom_tracks_face_x() -> None:
     # cx fuori range → clamp a [0,1]
     assert "1.0000" in _smart_crop_geom(PROFILES["tiktok"], 2.0)
     assert "0.0000" in _smart_crop_geom(PROFILES["tiktok"], -1.0)
+
+
+def test_viewport_geom_applies_crop() -> None:
+    from shotloom_media.export import _viewport_geom
+    from shotloom_types.timeline import Crop
+
+    g = _viewport_geom(PROFILES["youtube"], Crop(x=0.1, y=0.0, w=0.8, h=0.8))
+    assert g.startswith("crop=in_w*0.8000:in_h*0.8000:in_w*0.1000:in_h*0.0000")
+    assert "scale=1920:1080" in g and "pad=1920:1080" in g
