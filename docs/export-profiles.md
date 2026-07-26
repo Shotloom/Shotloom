@@ -31,6 +31,15 @@ rifilato per centrare la durata. Ogni clip porta un `reason` con «teaser <score
 L'audio del teaser è tagliato per segmento (l'audio continuo non combacerebbe coi
 salti). I sottotitoli sono riallineati alla timeline accorciata in export (#3).
 
+## Crop 9:16 smart (#19)
+
+L'export verticale (TikTok/IG) non fa più un center-crop fisso: per ogni clip del
+programma rileva il **volto** con OpenCV (Haar cascade, 100% locale, CPU, nessun
+modello da scaricare) su qualche frame campionato e centra il crop verticale sulla
+persona. Se non trova volti (o il video non apre) torna al **centro** → identico a
+prima, nessuna regressione. Il crop resta sempre dentro il frame. Intro/outro e il
+formato 16:9 non sono toccati.
+
 ## Intro / outro (sigla di canale) — #17
 
 Sigla fissa **per piattaforma** (YouTube, TikTok, IG, Facebook possono averne di

@@ -1,8 +1,8 @@
 """Export: renderizza timeline/edit_<platform>.json → exports/<platform>.mp4.
 
 Un singolo passaggio FFmpeg con filter_complex: trim dei clip della program
-track dalle sorgenti (raw/ CFR), concat, scale/pad (16:9) o center-crop+scale
-(9:16 — crop smart con face bbox in fase successiva), audio dalla cam ref con
+track dalle sorgenti (raw/ CFR), concat, scale/pad (16:9) o crop+scale
+(9:16 — crop smart che segue il volto, #19), audio dalla cam ref con
 loudnorm a -14 LUFS (single-pass; two-pass in Fase 9 se serve).
 Sottotitoli (#3): off / sidecar (.srt accanto all'MP4) / burn (stampati nel video
 via filtro subtitles, con safe area per formato). Intro/outro (#17): sigla di canale
@@ -22,6 +22,7 @@ from shotloom_types.timeline import Role, Timeline
 
 from .ffmpeg import FFMPEG, run_ffmpeg
 from .probe import probe
+from .smartcrop import crop_center_x
 
 
 def _fit_geometry(profile: PlatformProfile) -> str:
@@ -32,7 +33,8 @@ def _fit_geometry(profile: PlatformProfile) -> str:
     diverse (altrimenti fallisce con "input link parameters do not match").
     """
     if profile.aspect == "9:16":
-        # v1: center crop; crop smart su volto/azione in fase successiva
+        # center crop (usato per intro/outro e come fallback); i clip del programma
+        # usano invece _smart_crop_geom che segue il volto (#19)
         geom = f"crop=ih*{profile.width}/{profile.height}:ih,scale={profile.width}:{profile.height}"
     else:
         geom = (
@@ -40,6 +42,19 @@ def _fit_geometry(profile: PlatformProfile) -> str:
             f"pad={profile.width}:{profile.height}:(ow-iw)/2:(oh-ih)/2"
         )
     return f"{geom},setsar=1,format=yuv420p"
+
+
+def _smart_crop_geom(profile: PlatformProfile, cx: float) -> str:
+    """Geometria 9:16 con crop verticale centrato sul volto (#19), cx normalizzato 0..1.
+
+    Il crop resta dentro il frame (clip su [0, in_w-out_w]); con cx=0.5 coincide col
+    center-crop di prima → nessuna regressione quando non si rileva un volto.
+    """
+    cx = min(1.0, max(0.0, cx))
+    w = f"in_h*{profile.width}/{profile.height}"
+    # x usa out_w (= larghezza del crop); virgole dell'espressione escape con \,
+    x = f"clip(in_w*{cx:.4f}-out_w/2\\,0\\,in_w-out_w)"
+    return f"crop={w}:in_h:x={x}:y=0,scale={profile.width}:{profile.height},setsar=1,format=yuv420p"
 
 
 def _subtitle_style(profile: PlatformProfile) -> str:
@@ -235,11 +250,17 @@ def export_project(
     parts: list[str] = []
     labels: list[str] = []
     geom = _fit_geometry(profile)
+    smart = profile.aspect == "9:16"  # crop verticale che segue il volto (#19)
     for i, clip in enumerate(program.clips):
         n = idx(clip.camera_id)
+        if smart:
+            cx = crop_center_x(cam_paths[clip.camera_id], clip.src_in_ms, clip.src_out_ms)
+            clip_geom = _smart_crop_geom(profile, cx)
+        else:
+            clip_geom = geom
         parts.append(
             f"[{n}:v]trim=start={clip.src_in_ms / 1000:.3f}:end={clip.src_out_ms / 1000:.3f},"
-            f"setpts=PTS-STARTPTS,{geom}[v{i}]"
+            f"setpts=PTS-STARTPTS,{clip_geom}[v{i}]"
         )
         labels.append(f"[v{i}]")
     parts.append(f"{''.join(labels)}concat=n={len(program.clips)}:v=1:a=0[vout]")

@@ -573,3 +573,14 @@ def test_branding_paths_resolves_and_ignores(tmp_path: Path) -> None:
     assert outro is None  # file mancante → ignorato
     assert _branding_paths(proj, tmp_path, "youtube", False) == (None, None)  # override off
     assert _branding_paths(proj, tmp_path, "tiktok", True) == (None, None)  # nessuna entry
+
+
+def test_smart_crop_geom_tracks_face_x() -> None:
+    from shotloom_media.export import _smart_crop_geom
+
+    g = _smart_crop_geom(PROFILES["tiktok"], 0.75)
+    assert g.startswith("crop=in_h*1080/1920:in_h:x=clip(in_w*0.7500")
+    assert "scale=1080:1920" in g
+    # cx fuori range → clamp a [0,1]
+    assert "1.0000" in _smart_crop_geom(PROFILES["tiktok"], 2.0)
+    assert "0.0000" in _smart_crop_geom(PROFILES["tiktok"], -1.0)

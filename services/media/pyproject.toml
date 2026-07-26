@@ -5,6 +5,7 @@ description = "Shotloom media: ingest, probe (VFR), proxy, waveform, export FFmp
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "numpy>=1.26",
+    "opencv-python-headless>=4.9,<5",
     "shotloom-edit",
     "shotloom-types",
 ]
