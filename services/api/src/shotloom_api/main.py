@@ -87,6 +87,7 @@ class JobRequest(BaseModel):
 class ExportRequest(BaseModel):
     platform: str
     hw: bool = False
+    subtitles_mode: str | None = None  # off / sidecar / burn (#3)
 
 
 @asynccontextmanager
@@ -233,6 +234,8 @@ def export_ep(project_id: str, body: ExportRequest) -> dict[str, Any]:
     params: dict[str, str] = {"platform": body.platform}
     if body.hw:
         params["hw"] = "1"
+    if body.subtitles_mode:
+        params["subtitles_mode"] = body.subtitles_mode
     job = manager.create(project_dir, project_id, "export", params)
     return job.model_dump(mode="json")
 

@@ -38,6 +38,13 @@ class AudioMode(Enum):
     NoneType_None = None
 
 
+class SubtitlesMode(Enum):
+    off = 'off'
+    sidecar = 'sidecar'
+    burn = 'burn'
+    NoneType_None = None
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -49,6 +56,14 @@ class Settings(BaseModel):
         description='Sorgente audio del montaggio: cam ref (default), mic migliore, o segue il video.',
     )
     audio_camera_id: str | None = None
+    subtitles_mode: SubtitlesMode | None = Field(
+        default=None,
+        description='Sottotitoli in export: off (nessuno), sidecar (.srt a parte, default), burn (stampati nel video).',
+    )
+    subtitle_language: str | None = Field(
+        default=None,
+        description='Lingua dei sottotitoli; se diversa dal parlato si traduce in locale. null/uguale = lingua del parlato.',
+    )
 
 
 class Project(BaseModel):

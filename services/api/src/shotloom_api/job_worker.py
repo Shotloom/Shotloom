@@ -40,6 +40,7 @@ PHASE_MSG: dict[str, str] = {
     "analyze_scores": "scoring inquadrature",
     "analyze_vlm": "analisi VLM",
     "build_edit": "montaggio",
+    "subtitles": "sottotitoli",
     "caption": "generazione caption",
     "export": "export video",
 }
@@ -64,7 +65,20 @@ def _build_edit(project_dir: Path, params: dict[str, str]) -> None:
 
 
 def _export(project_dir: Path, params: dict[str, str]) -> None:
-    export_project(project_dir, params["platform"], hw=params.get("hw") == "1")
+    export_project(
+        project_dir,
+        params["platform"],
+        hw=params.get("hw") == "1",
+        subtitles_mode=params.get("subtitles_mode"),
+    )
+
+
+def _subtitles(project_dir: Path, params: dict[str, str]) -> None:
+    # traduzione lazy: build_subtitles carica il modello (extra `llm`) solo se la
+    # lingua sottotitoli differisce dal parlato; altrimenti riusa la trascrizione.
+    from shotloom_edit.subtitles import build_subtitles
+
+    build_subtitles(project_dir, target_language=params.get("subtitle_language"))
 
 
 def _ingest(project_dir: Path, params: dict[str, str]) -> None:
@@ -110,6 +124,7 @@ JOB_FUNCS: dict[str, JobFunc] = {
     "analyze_scores": _scores,
     "analyze_vlm": _vlm,
     "build_edit": _build_edit,
+    "subtitles": _subtitles,
     "caption": _caption,
     "export": _export,
 }
@@ -173,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max_candidates", default=None)
     parser.add_argument("--reset", default=None)
     parser.add_argument("--audio_mode", default=None)
+    parser.add_argument("--subtitle_language", default=None)
+    parser.add_argument("--subtitles_mode", default=None)
     args = parser.parse_args(argv)
     params = {
         k: v
@@ -187,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
             "max_candidates": args.max_candidates,
             "reset": args.reset,
             "audio_mode": args.audio_mode,
+            "subtitle_language": args.subtitle_language,
+            "subtitles_mode": args.subtitles_mode,
         }.items()
         if v is not None
     }

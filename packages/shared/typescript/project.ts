@@ -42,4 +42,12 @@ export interface ProjectSettings {
    */
   audio_mode?: "ref" | "best_mic" | "follow_video" | null;
   audio_camera_id?: string | null;
+  /**
+   * Sottotitoli in export: off (nessuno), sidecar (.srt a parte, default), burn (stampati nel video).
+   */
+  subtitles_mode?: "off" | "sidecar" | "burn" | null;
+  /**
+   * Lingua dei sottotitoli; se diversa dal parlato si traduce in locale. null/uguale = lingua del parlato.
+   */
+  subtitle_language?: string | null;
 }

@@ -71,10 +71,10 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(timeline),
     }),
-  export: (id: string, platform: string) =>
+  export: (id: string, platform: string, subtitlesMode?: string) =>
     req<Job>(`/v1/projects/${id}/export`, {
       method: "POST",
-      body: JSON.stringify({ platform }),
+      body: JSON.stringify({ platform, subtitles_mode: subtitlesMode }),
     }),
 };
 

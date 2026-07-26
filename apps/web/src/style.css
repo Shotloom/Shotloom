@@ -815,6 +815,14 @@ button:disabled {
   width: 100%;
 }
 
+.export-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .download-row {
   display: flex;
   gap: 6px;

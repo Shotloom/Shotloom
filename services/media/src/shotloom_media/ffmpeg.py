@@ -21,14 +21,19 @@ def _check_binary(name: str) -> None:
         )
 
 
-def run_ffmpeg(args: list[str]) -> None:
-    """Esegue ffmpeg con gli argomenti dati; solleva FFmpegError se fallisce."""
+def run_ffmpeg(args: list[str], *, cwd: str | None = None) -> None:
+    """Esegue ffmpeg con gli argomenti dati; solleva FFmpegError se fallisce.
+
+    `cwd` permette di riferire file (es. l'SRT del burn-in) con nome nudo dentro il
+    filtergraph, evitando l'escaping infernale dei path Windows nel filtro subtitles.
+    """
     _check_binary(FFMPEG)
     proc = subprocess.run(
         [FFMPEG, "-hide_banner", "-y", *args],
         capture_output=True,
         text=True,
         check=False,
+        cwd=cwd,
     )
     if proc.returncode != 0:
         tail = "\n".join(proc.stderr.strip().splitlines()[-10:])

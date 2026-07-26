@@ -20,10 +20,26 @@
 - **VideoToolbox** disponibile solo sul runner nativo macOS (non in Docker) — post-v1.
 - **Loudness:** normalizzazione a **-14 LUFS** in export (da confermare sui preset in Fase 6).
 
-## Sottotitoli
+## Sottotitoli (#3)
 
-- Sempre file `.srt` accanto all’export
-- Burn-in opzionale (flag) soprattutto per shorts
+Tre modalità per export (`subtitles_mode`, anche nei settings del progetto):
+
+| Modalità | Effetto |
+|----------|---------|
+| `off` | nessun sottotitolo (né file né overlay) |
+| `sidecar` *(default)* | file `.srt` accanto all’MP4 (upload YouTube, soft-sub) |
+| `burn` | testo **stampato nel video** (filtro `subtitles`), con safe area per formato — consigliato per gli shorts |
+
+### Lingua parlato ≠ lingua sottotitoli (traduzione locale)
+
+- L’ASR trascrive nella **lingua del parlato** (`analysis/transcript.srt`).
+- Se scegli una **lingua sottotitoli** diversa, lo step `subtitles` traduce in locale
+  con lo stesso LLM delle caption (extra `llm`) e scrive `analysis/subtitles.srt`.
+- L’export usa `subtitles.srt` se presente, altrimenti `transcript.srt`.
+- Nessuna traduzione (né modello) se la lingua sottotitoli coincide col parlato.
+
+Esempi: audio `en` → sottotitoli `it` (canale IT, ospite EN); audio `it` → `en`
+(audience internazionale); `en` → `en` (solo trascrizione). Tutto 100% locale.
 
 ## Note
 

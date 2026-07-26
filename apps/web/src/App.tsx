@@ -292,6 +292,9 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [platform, setPlatform] = useState("youtube");
   const [asrLang, setAsrLang] = useState("auto"); // lingua parlato per l'ASR (#6)
   const [audioMode, setAudioMode] = useState("ref"); // sorgente audio del montaggio (#2)
+  const [subLang, setSubLang] = useState("source"); // lingua sottotitoli; "source" = come parlato (#3)
+  const [subMode, setSubMode] = useState("sidecar"); // off / sidecar (.srt) / burn (nel video) (#3)
+  const [subsReady, setSubsReady] = useState(false); // sottotitoli tradotti pronti (#3)
   // layout NLE (#16): pannelli richiudibili + altezza timeline ridimensionabile
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -412,6 +415,8 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   function jobParams(type: string): Record<string, string> | undefined {
     if (type === "analyze_asr") return { language: asrLang };
     if (type === "build_edit") return { audio_mode: audioMode };
+    // "source" = sottotitoli nella lingua del parlato → nessuna traduzione (#3)
+    if (type === "subtitles") return subLang === "source" ? {} : { subtitle_language: subLang };
     return undefined;
   }
 
@@ -474,9 +479,24 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     setBusy(true);
     setExportsReady(false);
     api
-      .export(id, platform)
+      .export(id, platform, subMode)
       .then((job) => trackJob("export", job, () => setExportsReady(true)))
       .catch(() => setBusy(false));
+  }
+
+  // sottotitoli (#3): prepara analysis/subtitles.srt, traducendo se la lingua
+  // scelta differisce dal parlato (richiede il modello LLM sul server)
+  function runSubtitles() {
+    setBusy(true);
+    setSubsReady(false);
+    setJobs((s) => ({ ...s, subtitles: { status: "queued", progress: 0 } }));
+    api
+      .startJob(id, "subtitles", jobParams("subtitles"))
+      .then((job) => trackJob("subtitles", job, () => setSubsReady(true)))
+      .catch((e) => {
+        setJobs((s) => ({ ...s, subtitles: { status: "failed", progress: 0, error: String(e) } }));
+        setBusy(false);
+      });
   }
 
   // rigenera il montaggio AI da zero ignorando i clip bloccati (#25)
@@ -734,6 +754,22 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
                 <option value="follow_video">segue il video</option>
               </select>
             </label>
+            <label>
+              Lingua sottotitoli
+              <select
+                value={subLang}
+                onChange={(e) => setSubLang(e.target.value)}
+                disabled={busy}
+                title="Se diversa dal parlato, i sottotitoli vengono tradotti in locale"
+              >
+                <option value="source">come parlato</option>
+                <option value="it">italiano</option>
+                <option value="en">inglese</option>
+                <option value="es">spagnolo</option>
+                <option value="fr">francese</option>
+                <option value="de">tedesco</option>
+              </select>
+            </label>
           </div>
           <button
             className="pipeline-run"
@@ -839,9 +875,32 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
               </option>
             ))}
           </select>
+          <label className="export-opt">
+            Sottotitoli
+            <select value={subMode} onChange={(e) => setSubMode(e.target.value)} disabled={busy}>
+              <option value="off">nessuno</option>
+              <option value="sidecar">.srt a parte</option>
+              <option value="burn">stampati nel video</option>
+            </select>
+          </label>
           <button onClick={runExport} disabled={busy || !program}>
             Esporta {platform}
           </button>
+          {subLang !== "source" && (
+            <button
+              className="ghost"
+              onClick={runSubtitles}
+              disabled={busy || cams.length === 0 || !caps.caption}
+              title={
+                !caps.caption
+                  ? "Traduzione non disponibile: manca llama-cpp / il modello sul server"
+                  : "Traduce i sottotitoli nella lingua scelta (prima dell'export)"
+              }
+            >
+              {caps.caption ? `Traduci sottotitoli → ${subLang}` : "Traduci sottotitoli (non disponibile)"}
+            </button>
+          )}
+          {subsReady && <div className="hint">Sottotitoli pronti ({subLang})</div>}
           <button
             className="ghost"
             onClick={runCaption}
@@ -868,13 +927,15 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
               >
                 Scarica MP4 {platform}
               </button>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => download(`exports/${platform}.srt`, `${platform}.srt`)}
-              >
-                Scarica SRT
-              </button>
+              {subMode !== "off" && (
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => download(`exports/${platform}.srt`, `${platform}.srt`)}
+                >
+                  Scarica SRT
+                </button>
+              )}
               <button
                 type="button"
                 className="ghost"

@@ -48,7 +48,18 @@
           "default": null,
           "description": "Sorgente audio del montaggio: cam ref (default), mic migliore, o segue il video."
         },
-        "audio_camera_id": { "type": ["string", "null"], "default": null }
+        "audio_camera_id": { "type": ["string", "null"], "default": null },
+        "subtitles_mode": {
+          "type": ["string", "null"],
+          "enum": ["off", "sidecar", "burn", null],
+          "default": null,
+          "description": "Sottotitoli in export: off (nessuno), sidecar (.srt a parte, default), burn (stampati nel video)."
+        },
+        "subtitle_language": {
+          "type": ["string", "null"],
+          "default": null,
+          "description": "Lingua dei sottotitoli; se diversa dal parlato si traduce in locale. null/uguale = lingua del parlato."
+        }
       },
       "additionalProperties": false
     }

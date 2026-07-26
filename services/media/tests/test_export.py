@@ -7,7 +7,8 @@ import uuid
 from pathlib import Path
 
 import pytest
-from shotloom_media.export import export_project
+from shotloom_edit.profiles import PROFILES
+from shotloom_media.export import _subtitle_source, _subtitle_style, export_project
 from shotloom_media.probe import probe
 
 
@@ -300,3 +301,123 @@ def test_export_mixed_resolutions(tmp_path: Path) -> None:
     info = probe(out)
     assert (info.width, info.height) == (1920, 1080)
     assert 3000 <= info.duration_ms <= 5000
+
+
+# --- sottotitoli #3: filtergraph deterministico con run_ffmpeg mockato ----------
+
+
+def _mini_project(root: Path) -> Path:
+    """Progetto minimo (senza clip reali): basta per il filtergraph con ffmpeg mock."""
+    now = "2026-01-01T00:00:00+00:00"
+    (root / "project.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "id": str(uuid.uuid4()),
+                "name": "subs",
+                "created_at": now,
+                "updated_at": now,
+                "cameras": [
+                    {"id": "cam_a", "label": "A", "path": "raw/a.mp4", "role": "ref"},
+                ],
+                "settings": {"language": "it", "target_platforms": ["youtube"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    clip = {
+        "camera_id": "cam_a",
+        "src_in_ms": 0,
+        "src_out_ms": 5000,
+        "timeline_in_ms": 0,
+        "timeline_out_ms": 5000,
+        "meta": None,
+    }
+    (root / "timeline").mkdir()
+    (root / "timeline" / "edit_youtube.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "platform": "youtube",
+                "tracks": [
+                    {"id": "program", "kind": "video", "role": "program", "clips": [clip]},
+                    {"id": "mix", "kind": "audio", "role": "mix", "clips": [clip]},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (root / "analysis").mkdir()
+    (root / "analysis" / "transcript.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:01,500\nCiao mondo\n", encoding="utf-8"
+    )
+    return root
+
+
+def _capture(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[str], str | None]]:
+    calls: list[tuple[list[str], str | None]] = []
+
+    def fake(args: list[str], *, cwd: str | None = None) -> None:
+        calls.append((args, cwd))
+
+    monkeypatch.setattr("shotloom_media.export.run_ffmpeg", fake)
+    return calls
+
+
+def _filter_complex(args: list[str]) -> str:
+    return args[args.index("-filter_complex") + 1]
+
+
+def test_export_burn_adds_subtitles_filter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _mini_project(tmp_path)
+    calls = _capture(monkeypatch)
+    export_project(root, "youtube", subtitles_mode="burn")
+    args, cwd = calls[-1]
+    fc = _filter_complex(args)
+    assert "subtitles=filename='youtube.srt'" in fc
+    assert args[args.index("-map") + 1] == "[vsub]"
+    assert cwd == str(root / "exports")
+    assert (root / "exports" / "youtube.srt").is_file()  # copiato prima del burn
+
+
+def test_export_off_writes_no_srt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _mini_project(tmp_path)
+    calls = _capture(monkeypatch)
+    export_project(root, "youtube", subtitles_mode="off")
+    args, cwd = calls[-1]
+    assert "subtitles=" not in _filter_complex(args)
+    assert args[args.index("-map") + 1] == "[vout]"
+    assert cwd is None
+    assert not (root / "exports" / "youtube.srt").exists()
+
+
+def test_export_sidecar_copies_srt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _mini_project(tmp_path)
+    calls = _capture(monkeypatch)
+    export_project(root, "youtube", subtitles_mode="sidecar")
+    assert "subtitles=" not in _filter_complex(calls[-1][0])
+    assert (root / "exports" / "youtube.srt").is_file()
+
+
+def test_export_prefers_translated_srt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _mini_project(tmp_path)
+    (root / "analysis" / "subtitles.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nHello world\n", encoding="utf-8"
+    )
+    _capture(monkeypatch)
+    export_project(root, "youtube", subtitles_mode="sidecar")
+    assert "Hello world" in (root / "exports" / "youtube.srt").read_text(encoding="utf-8")
+
+
+def test_subtitle_source_prefers_translated(tmp_path: Path) -> None:
+    (tmp_path / "analysis").mkdir()
+    assert _subtitle_source(tmp_path) is None
+    (tmp_path / "analysis" / "transcript.srt").write_text("x", encoding="utf-8")
+    assert _subtitle_source(tmp_path).name == "transcript.srt"  # type: ignore[union-attr]
+    (tmp_path / "analysis" / "subtitles.srt").write_text("y", encoding="utf-8")
+    assert _subtitle_source(tmp_path).name == "subtitles.srt"  # type: ignore[union-attr]
+
+
+def test_subtitle_style_safe_area_per_format() -> None:
+    assert "MarginV=120" in _subtitle_style(PROFILES["tiktok"])  # verticale: piu' alto
+    assert "MarginV=40" in _subtitle_style(PROFILES["youtube"])

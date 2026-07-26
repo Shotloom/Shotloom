@@ -4,7 +4,8 @@ Un singolo passaggio FFmpeg con filter_complex: trim dei clip della program
 track dalle sorgenti (raw/ CFR), concat, scale/pad (16:9) o center-crop+scale
 (9:16 — crop smart con face bbox in fase successiva), audio dalla cam ref con
 loudnorm a -14 LUFS (single-pass; two-pass in Fase 9 se serve).
-Accanto al video: SRT (se la trascrizione esiste) e caption stub (Fase 8: LLM).
+Sottotitoli (#3): off / sidecar (.srt accanto all'MP4) / burn (stampati nel video
+via filtro subtitles, con safe area per formato). Più la caption stub (Fase 8: LLM).
 """
 
 from __future__ import annotations
@@ -39,6 +40,27 @@ def _fit_geometry(profile: PlatformProfile) -> str:
     return f"{geom},setsar=1,format=yuv420p"
 
 
+def _subtitle_style(profile: PlatformProfile) -> str:
+    """Stile libass per l'SRT bruciato (#3), con safe area per formato.
+
+    Fontsize/MarginV sono in unita' di script libass, riscalate sul video: valori
+    fini si tarano sulla macchina di export; qui bastano default leggibili.
+    """
+    if profile.aspect == "9:16":
+        # verticale: font piu' piccolo, alzato sopra la UI social in basso
+        return "Fontname=Arial,Fontsize=18,Outline=2,Shadow=0,Alignment=2,MarginV=120,BorderStyle=1"
+    return "Fontname=Arial,Fontsize=24,Outline=2,Shadow=1,Alignment=2,MarginV=40,BorderStyle=1"
+
+
+def _subtitle_source(project_dir: Path) -> Path | None:
+    """SRT da usare: quello tradotto (subtitles.srt) se c'e', altrimenti il transcript."""
+    for name in ("subtitles.srt", "transcript.srt"):
+        cand = project_dir / "analysis" / name
+        if cand.is_file():
+            return cand
+    return None
+
+
 def _has_encoder(name: str) -> bool:
     try:
         out = subprocess.run(
@@ -66,8 +88,13 @@ def export_project(
     *,
     hw: bool = False,
     out_path: Path | None = None,
+    subtitles_mode: str | None = None,
 ) -> Path:
-    """Renderizza la timeline di `platform`. Ritorna il path dell'MP4."""
+    """Renderizza la timeline di `platform`. Ritorna il path dell'MP4.
+
+    `subtitles_mode`: off (nessun sottotitolo), sidecar (.srt a parte), burn
+    (stampati nel video). Default: settings del progetto, o `sidecar`.
+    """
     project_dir = Path(project_dir)
     project = load_project(project_dir)
     timeline = Timeline.model_validate(
@@ -126,10 +153,31 @@ def export_project(
         parts.append(f"{''.join(a_labels)}concat=n={len(a_labels)}:v=0:a=1[acat]")
         parts.append("[acat]loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
 
+    exports = project_dir / "exports"
+    exports.mkdir(parents=True, exist_ok=True)
+
+    # --- sottotitoli (#3): off / sidecar (.srt a parte) / burn (stampati nel video) ---
+    mode = subtitles_mode or (
+        project.settings.subtitles_mode.value if project.settings.subtitles_mode else "sidecar"
+    )
+    sub_src = _subtitle_source(project_dir) if mode != "off" else None
+    vmap = "[vout]"
+    ff_cwd: str | None = None
+    if mode == "burn" and sub_src is not None:
+        # copia l'SRT accanto all'MP4 e brucialo: filename nudo + cwd=exports così il
+        # filtergraph non deve gestire l'escaping del path (Windows in primis)
+        shutil.copy2(sub_src, exports / f"{platform}.srt")
+        parts.append(
+            f"[vout]subtitles=filename='{platform}.srt':"
+            f"force_style='{_subtitle_style(profile)}'[vsub]"
+        )
+        vmap = "[vsub]"
+        ff_cwd = str(exports)
+
     args: list[str] = []
     for path in inputs:
         args += ["-i", str(path)]
-    args += ["-filter_complex", ";".join(parts), "-map", "[vout]", "-map", "[aout]"]
+    args += ["-filter_complex", ";".join(parts), "-map", vmap, "-map", "[aout]"]
 
     encoder = "h264_nvenc" if (hw and _has_encoder("h264_nvenc")) else "libx264"
     args += ["-c:v", encoder]
@@ -140,14 +188,11 @@ def export_project(
     # -ar 48000: loudnorm può riemettere a 96 kHz; riportiamo al sample rate standard
     args += ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]
 
-    exports = project_dir / "exports"
-    exports.mkdir(parents=True, exist_ok=True)
     out = out_path or exports / f"{platform}.mp4"
-    run_ffmpeg([*args, str(out)])
+    run_ffmpeg([*args, str(out)], cwd=ff_cwd)
 
-    srt_src = project_dir / "analysis" / "transcript.srt"
-    if srt_src.is_file():
-        shutil.copy2(srt_src, exports / f"{platform}.srt")
+    if mode == "sidecar" and sub_src is not None:
+        shutil.copy2(sub_src, exports / f"{platform}.srt")
     # non sovrascrivere una caption vera già generata (Fase 8: shotloom edit caption)
     caption_path = exports / f"{platform}.caption.txt"
     if not caption_path.is_file():
