@@ -297,6 +297,9 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [subsReady, setSubsReady] = useState(false); // sottotitoli tradotti pronti (#3)
   // durata/teaser per piattaforma (#30): { tiktok: { mode, target_ms } }
   const [durations, setDurations] = useState<Record<string, { mode: string; target_ms: number | null }>>({});
+  // intro/outro per piattaforma (#17) + toggle sigla per singolo export
+  const [brandingPaths, setBrandingPaths] = useState<Record<string, { intro: string | null; outro: string | null }>>({});
+  const [brandingOn, setBrandingOn] = useState(true);
   // layout NLE (#16): pannelli richiudibili + altezza timeline ridimensionabile
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -318,10 +321,11 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const videoElRef = useRef<HTMLVideoElement>(null); // elemento <video> (playhead/seek, #7)
   const syncRef = useRef<Record<string, number> | null>(null);
 
-  // carica le durate/teaser salvate quando il progetto cambia (#30)
+  // carica i settings per-piattaforma salvati quando il progetto cambia (#30, #17)
   useEffect(() => {
-    const saved = project?.settings?.durations;
-    if (saved) setDurations(saved as Record<string, { mode: string; target_ms: number | null }>);
+    const s = project?.settings;
+    if (s?.durations) setDurations(s.durations as Record<string, { mode: string; target_ms: number | null }>);
+    if (s?.branding) setBrandingPaths(s.branding as Record<string, { intro: string | null; outro: string | null }>);
   }, [project]);
 
   const refresh = useCallback(async () => {
@@ -487,7 +491,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     setBusy(true);
     setExportsReady(false);
     api
-      .export(id, platform, subMode)
+      .export(id, platform, subMode, brandingOn)
       .then((job) => trackJob("export", job, () => setExportsReady(true)))
       .catch(() => setBusy(false));
   }
@@ -521,7 +525,19 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
         : { mode: "target", target_ms: Number(preset) * 1000 };
     const next = { ...durations, [platform]: value };
     setDurations(next);
-    void api.patchSettings(id, next).catch(() => {});
+    void api.patchSettings(id, { durations: next }).catch(() => {});
+  }
+
+  // intro/outro della piattaforma corrente (#17): path relativo al progetto
+  function setBrandingPath(field: "intro" | "outro", value: string) {
+    setBrandingPaths((prev) => {
+      const curr = prev[platform] ?? { intro: null, outro: null };
+      return { ...prev, [platform]: { ...curr, [field]: value || null } };
+    });
+  }
+
+  function saveBranding() {
+    void api.patchSettings(id, { branding: brandingPaths }).catch(() => {});
   }
 
   // rigenera il montaggio AI da zero ignorando i clip bloccati (#25)
@@ -919,6 +935,37 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
               <option value="sidecar">.srt a parte</option>
               <option value="burn">stampati nel video</option>
             </select>
+          </label>
+          <label className="export-opt">
+            Intro ({platform})
+            <input
+              type="text"
+              value={brandingPaths[platform]?.intro ?? ""}
+              placeholder="es. branding/intro-yt.mp4"
+              onChange={(e) => setBrandingPath("intro", e.target.value)}
+              onBlur={saveBranding}
+              disabled={busy}
+            />
+          </label>
+          <label className="export-opt">
+            Outro ({platform})
+            <input
+              type="text"
+              value={brandingPaths[platform]?.outro ?? ""}
+              placeholder="es. branding/outro.mp4"
+              onChange={(e) => setBrandingPath("outro", e.target.value)}
+              onBlur={saveBranding}
+              disabled={busy}
+            />
+          </label>
+          <label className="export-check">
+            <input
+              type="checkbox"
+              checked={brandingOn}
+              onChange={(e) => setBrandingOn(e.target.checked)}
+              disabled={busy}
+            />
+            includi sigla in questo export
           </label>
           <button onClick={runExport} disabled={busy || !program}>
             Esporta {platform}

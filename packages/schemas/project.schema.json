@@ -81,6 +81,27 @@
             },
             "additionalProperties": false
           }
+        },
+        "branding": {
+          "type": "object",
+          "description": "Intro/outro (sigla) per piattaforma (#17): path video relativi al progetto.",
+          "additionalProperties": {
+            "type": "object",
+            "title": "PlatformBranding",
+            "properties": {
+              "intro": {
+                "type": ["string", "null"],
+                "default": null,
+                "description": "Path (relativo al progetto) del video di intro; null = nessuno."
+              },
+              "outro": {
+                "type": ["string", "null"],
+                "default": null,
+                "description": "Path (relativo al progetto) del video di outro; null = nessuno."
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

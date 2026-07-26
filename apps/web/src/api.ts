@@ -71,16 +71,22 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(timeline),
     }),
-  export: (id: string, platform: string, subtitlesMode?: string) =>
+  export: (id: string, platform: string, subtitlesMode?: string, branding = true) =>
     req<Job>(`/v1/projects/${id}/export`, {
       method: "POST",
-      body: JSON.stringify({ platform, subtitles_mode: subtitlesMode }),
+      body: JSON.stringify({ platform, subtitles_mode: subtitlesMode, branding }),
     }),
-  // durata/teaser per piattaforma (#30): { tiktok: { mode: "target", target_ms: 60000 } }
-  patchSettings: (id: string, durations: Record<string, { mode: string; target_ms: number | null }>) =>
+  // settings per piattaforma: durata/teaser (#30) e intro/outro (#17)
+  patchSettings: (
+    id: string,
+    body: {
+      durations?: Record<string, { mode: string; target_ms: number | null }>;
+      branding?: Record<string, { intro: string | null; outro: string | null }>;
+    }
+  ) =>
     req<{ status: string }>(`/v1/projects/${id}/settings`, {
       method: "PATCH",
-      body: JSON.stringify({ durations }),
+      body: JSON.stringify(body),
     }),
 };
 

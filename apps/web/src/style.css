@@ -823,6 +823,22 @@ button:disabled {
   color: var(--muted);
 }
 
+.export-card input[type="text"] {
+  width: 100%;
+}
+
+.export-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.export-check input {
+  width: auto;
+}
+
 .download-row {
   display: flex;
   gap: 6px;

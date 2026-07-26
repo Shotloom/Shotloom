@@ -65,6 +65,20 @@ class Durations(BaseModel):
     )
 
 
+class Branding(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    intro: str | None = Field(
+        default=None,
+        description='Path (relativo al progetto) del video di intro; null = nessuno.',
+    )
+    outro: str | None = Field(
+        default=None,
+        description='Path (relativo al progetto) del video di outro; null = nessuno.',
+    )
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -87,6 +101,10 @@ class Settings(BaseModel):
     durations: dict[str, Durations] | None = Field(
         default=None,
         description='Durata del montaggio per piattaforma (#30): teaser/anteprima corta configurabile.',
+    )
+    branding: dict[str, Branding] | None = Field(
+        default=None,
+        description='Intro/outro (sigla) per piattaforma (#17): path video relativi al progetto.',
     )
 
 

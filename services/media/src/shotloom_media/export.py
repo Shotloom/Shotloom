@@ -5,7 +5,8 @@ track dalle sorgenti (raw/ CFR), concat, scale/pad (16:9) o center-crop+scale
 (9:16 — crop smart con face bbox in fase successiva), audio dalla cam ref con
 loudnorm a -14 LUFS (single-pass; two-pass in Fase 9 se serve).
 Sottotitoli (#3): off / sidecar (.srt accanto all'MP4) / burn (stampati nel video
-via filtro subtitles, con safe area per formato). Più la caption stub (Fase 8: LLM).
+via filtro subtitles, con safe area per formato). Intro/outro (#17): sigla di canale
+concatenata attorno al programma, per piattaforma. Più la caption stub (Fase 8: LLM).
 """
 
 from __future__ import annotations
@@ -16,9 +17,11 @@ from pathlib import Path
 
 from shotloom_edit.profiles import PROFILES, PlatformProfile
 from shotloom_types.io import load_project, ref_camera
+from shotloom_types.project import Project
 from shotloom_types.timeline import Role, Timeline
 
 from .ffmpeg import FFMPEG, run_ffmpeg
+from .probe import probe
 
 
 def _fit_geometry(profile: PlatformProfile) -> str:
@@ -128,6 +131,37 @@ def _prepare_srt(sub_src: Path, timeline: Timeline, ref_id: str) -> str:
     return _remap_srt(text, clips)
 
 
+def _branding_paths(
+    project: Project, project_dir: Path, platform: str, enabled: bool
+) -> tuple[Path | None, Path | None]:
+    """Path intro/outro per la piattaforma (#17), o (None, None) se assenti/spenti."""
+    if not enabled:
+        return None, None
+    table = getattr(project.settings, "branding", None) or {}
+    entry = table.get(platform)
+    if entry is None:
+        return None, None
+
+    def resolve(rel: str | None) -> Path | None:
+        if not rel:
+            return None
+        p = project_dir / rel
+        return p if p.is_file() else None
+
+    return resolve(entry.intro), resolve(entry.outro)
+
+
+def _brand_audio(path: Path, n: int, label: str, parts: list[str]) -> str:
+    """Audio della sigla normalizzato a 48k/stereo per il concat; silenzio se muta."""
+    info = probe(path)
+    if info.has_audio:
+        parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo[{label}]")
+    else:
+        dur = info.duration_ms / 1000
+        parts.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{dur:.3f},asetpts=PTS-STARTPTS[{label}]")
+    return f"[{label}]"
+
+
 def _has_encoder(name: str) -> bool:
     try:
         out = subprocess.run(
@@ -156,11 +190,14 @@ def export_project(
     hw: bool = False,
     out_path: Path | None = None,
     subtitles_mode: str | None = None,
+    branding: bool = True,
 ) -> Path:
     """Renderizza la timeline di `platform`. Ritorna il path dell'MP4.
 
     `subtitles_mode`: off (nessun sottotitolo), sidecar (.srt a parte), burn
     (stampati nel video). Default: settings del progetto, o `sidecar`.
+    `branding`: se True concatena intro/outro della piattaforma (#17); False li salta
+    per questo singolo render senza toccare i default del canale.
     """
     project_dir = Path(project_dir)
     project = load_project(project_dir)
@@ -243,10 +280,37 @@ def export_project(
         vmap = "[vsub]"
         ff_cwd = str(exports)
 
+    # --- intro/outro per piattaforma (#17): concatena attorno al programma già
+    # sottotitolato (la sigla non va sottotitolata e i tempi restano corretti) ---
+    amap = "[aout]"
+    intro_p, outro_p = _branding_paths(project, project_dir, platform, branding)
+    if intro_p is not None or outro_p is not None:
+        # normalizza l'audio programma (loudnorm può cambiare rate/layout) per il concat
+        parts.append(f"{amap}aresample=48000,aformat=channel_layouts=stereo[aprogn]")
+        vseq: list[str] = []
+        aseq: list[str] = []
+        if intro_p is not None:
+            n = len(inputs)
+            inputs.append(intro_p)
+            parts.append(f"[{n}:v]{geom}[vintro]")
+            vseq.append("[vintro]")
+            aseq.append(_brand_audio(intro_p, n, "aintro", parts))
+        vseq.append(vmap)
+        aseq.append("[aprogn]")
+        if outro_p is not None:
+            n = len(inputs)
+            inputs.append(outro_p)
+            parts.append(f"[{n}:v]{geom}[voutro]")
+            vseq.append("[voutro]")
+            aseq.append(_brand_audio(outro_p, n, "aoutro", parts))
+        parts.append(f"{''.join(vseq)}concat=n={len(vseq)}:v=1:a=0[vfinal]")
+        parts.append(f"{''.join(aseq)}concat=n={len(aseq)}:v=0:a=1[afinal]")
+        vmap, amap = "[vfinal]", "[afinal]"
+
     args: list[str] = []
     for path in inputs:
         args += ["-i", str(path)]
-    args += ["-filter_complex", ";".join(parts), "-map", vmap, "-map", "[aout]"]
+    args += ["-filter_complex", ";".join(parts), "-map", vmap, "-map", amap]
 
     encoder = "h264_nvenc" if (hw and _has_encoder("h264_nvenc")) else "libx264"
     args += ["-c:v", encoder]

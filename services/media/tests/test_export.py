@@ -9,12 +9,14 @@ from pathlib import Path
 import pytest
 from shotloom_edit.profiles import PROFILES
 from shotloom_media.export import (
+    _branding_paths,
     _remap_srt,
     _subtitle_source,
     _subtitle_style,
     export_project,
 )
 from shotloom_media.probe import probe
+from shotloom_types.project import Project
 
 
 @pytest.fixture(scope="module")
@@ -441,3 +443,133 @@ def test_remap_srt_drops_and_shifts() -> None:
     assert "fuori" not in out
     assert "00:00:01,000 --> 00:00:02,000\ndentro1" in out
     assert "00:00:03,500 --> 00:00:04,500\ndentro2" in out
+
+
+# --- intro/outro per piattaforma (#17) ----------------------------------------
+
+
+def _brand_project(root: Path) -> None:
+    now = "2026-01-01T00:00:00+00:00"
+    (root / "project.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "id": str(uuid.uuid4()),
+                "name": "brand",
+                "created_at": now,
+                "updated_at": now,
+                "cameras": [{"id": "cam_a", "label": "A", "path": "raw/a.mp4", "role": "ref"}],
+                "settings": {
+                    "language": "it",
+                    "target_platforms": ["youtube"],
+                    "branding": {
+                        "youtube": {"intro": "branding/intro.mp4", "outro": "branding/outro.mp4"}
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    clip = {
+        "camera_id": "cam_a",
+        "src_in_ms": 0,
+        "src_out_ms": 5000,
+        "timeline_in_ms": 0,
+        "timeline_out_ms": 5000,
+        "meta": None,
+    }
+    (root / "timeline").mkdir()
+    (root / "timeline" / "edit_youtube.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "platform": "youtube",
+                "tracks": [
+                    {"id": "program", "kind": "video", "role": "program", "clips": [clip]},
+                    {"id": "mix", "kind": "audio", "role": "mix", "clips": [clip]},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _gen_av(path: Path, seconds: int, freq: int) -> None:
+    import subprocess
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            f"testsrc=duration={seconds}:rate=30:size=320x240",
+            "-f",
+            "lavfi",
+            "-i",
+            f"sine=frequency={freq}:duration={seconds}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_export_with_intro_outro(tmp_path: Path) -> None:
+    _gen_av(tmp_path / "raw" / "a.mp4", 5, 440)
+    _gen_av(tmp_path / "branding" / "intro.mp4", 2, 300)
+    _gen_av(tmp_path / "branding" / "outro.mp4", 1, 200)
+    _brand_project(tmp_path)
+
+    out = export_project(tmp_path, "youtube")
+    info = probe(out)
+    assert (info.width, info.height) == (1920, 1080)
+    assert info.has_audio
+    assert 7500 <= info.duration_ms <= 8500  # 5 (program) + 2 (intro) + 1 (outro)
+
+    # override per singolo render: senza sigla torna ~5s, invariato
+    out2 = export_project(tmp_path, "youtube", branding=False, out_path=tmp_path / "nob.mp4")
+    assert 4500 <= probe(out2).duration_ms <= 5500
+
+
+def _project_with_branding(root: Path) -> Project:
+    return Project.model_validate(
+        {
+            "schema_version": "1.0",
+            "id": str(uuid.uuid4()),
+            "name": "b",
+            "created_at": "2026-01-01T00:00:00+00:00",
+            "updated_at": "2026-01-01T00:00:00+00:00",
+            "cameras": [{"id": "cam_a", "label": "A", "path": "raw/a.mp4", "role": "ref"}],
+            "settings": {
+                "language": "it",
+                "target_platforms": ["youtube"],
+                "branding": {
+                    "youtube": {"intro": "branding/i.mp4", "outro": "branding/missing.mp4"}
+                },
+            },
+        }
+    )
+
+
+def test_branding_paths_resolves_and_ignores(tmp_path: Path) -> None:
+    (tmp_path / "branding").mkdir()
+    (tmp_path / "branding" / "i.mp4").write_bytes(b"x")
+    proj = _project_with_branding(tmp_path)
+
+    intro, outro = _branding_paths(proj, tmp_path, "youtube", True)
+    assert intro is not None and intro.name == "i.mp4"
+    assert outro is None  # file mancante → ignorato
+    assert _branding_paths(proj, tmp_path, "youtube", False) == (None, None)  # override off
+    assert _branding_paths(proj, tmp_path, "tiktok", True) == (None, None)  # nessuna entry

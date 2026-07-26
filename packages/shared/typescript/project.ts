@@ -56,6 +56,12 @@ export interface ProjectSettings {
   durations?: {
     [k: string]: PlatformDuration;
   };
+  /**
+   * Intro/outro (sigla) per piattaforma (#17): path video relativi al progetto.
+   */
+  branding?: {
+    [k: string]: PlatformBranding;
+  };
 }
 export interface PlatformDuration {
   /**
@@ -66,4 +72,14 @@ export interface PlatformDuration {
    * Durata bersaglio in ms per target/highlight (es. 60000).
    */
   target_ms?: number | null;
+}
+export interface PlatformBranding {
+  /**
+   * Path (relativo al progetto) del video di intro; null = nessuno.
+   */
+  intro?: string | null;
+  /**
+   * Path (relativo al progetto) del video di outro; null = nessuno.
+   */
+  outro?: string | null;
 }

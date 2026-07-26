@@ -70,6 +70,7 @@ def _export(project_dir: Path, params: dict[str, str]) -> None:
         params["platform"],
         hw=params.get("hw") == "1",
         subtitles_mode=params.get("subtitles_mode"),
+        branding=params.get("no_branding") != "1",  # override per singolo render (#17)
     )
 
 
@@ -190,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--audio_mode", default=None)
     parser.add_argument("--subtitle_language", default=None)
     parser.add_argument("--subtitles_mode", default=None)
+    parser.add_argument("--no_branding", default=None)
     args = parser.parse_args(argv)
     params = {
         k: v
@@ -206,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
             "audio_mode": args.audio_mode,
             "subtitle_language": args.subtitle_language,
             "subtitles_mode": args.subtitles_mode,
+            "no_branding": args.no_branding,
         }.items()
         if v is not None
     }

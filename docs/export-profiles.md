@@ -31,6 +31,24 @@ rifilato per centrare la durata. Ogni clip porta un `reason` con «teaser <score
 L'audio del teaser è tagliato per segmento (l'audio continuo non combacerebbe coi
 salti). I sottotitoli sono riallineati alla timeline accorciata in export (#3).
 
+## Intro / outro (sigla di canale) — #17
+
+Sigla fissa **per piattaforma** (YouTube, TikTok, IG, Facebook possono averne di
+diverse). Config in `project.settings.branding` (persistita via `PATCH /v1/projects/{id}/settings`):
+
+```json
+{ "branding": { "youtube": { "intro": "branding/intro-yt.mp4", "outro": "branding/outro.mp4" } } }
+```
+
+- Path **relativi al progetto**; un valore assente/mancante = nessuna sigla.
+- In export: `intro + programma + outro`, ognuno portato alla geometria della
+  piattaforma (scale/pad o crop). L'intro/outro è concatenato **dopo** l'eventuale
+  burn-in dei sottotitoli → la sigla non viene sottotitolata e i tempi restano corretti.
+- Audio della sigla normalizzato a 48k/stereo; se il file è muto viene inserito silenzio.
+- **Override per singolo render**: `POST /export {"branding": false}` salta la sigla
+  senza toccare i default del canale.
+- Senza intro/outro configurati il comportamento è invariato (nessuna regressione).
+
 ## Encoding
 
 - Default: **libx264 + AAC** (CPU, identico ovunque).

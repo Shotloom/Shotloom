@@ -358,3 +358,17 @@ def test_patch_settings_durations(client: TestClient, tmp_path: Path) -> None:
     assert data["settings"]["durations"]["tiktok"]["target_ms"] == 60000
     resp2 = client.get(f"/v1/projects/{project_id}", headers=AUTH)
     assert resp2.json()["project"]["settings"]["durations"]["tiktok"]["mode"] == "target"
+
+
+def test_patch_settings_branding(client: TestClient, tmp_path: Path) -> None:
+    """#17: intro/outro per piattaforma, persistiti nei settings del progetto."""
+    project_id = _register(client, tmp_path / "proj")
+    resp = client.patch(
+        f"/v1/projects/{project_id}/settings",
+        json={"branding": {"youtube": {"intro": "branding/yt.mp4", "outro": None}}},
+        headers=AUTH,
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["settings"]["branding"]["youtube"]["intro"] == "branding/yt.mp4"
+    resp2 = client.get(f"/v1/projects/{project_id}", headers=AUTH)
+    assert resp2.json()["project"]["settings"]["branding"]["youtube"]["intro"] == "branding/yt.mp4"
