@@ -42,27 +42,31 @@ export function Preview({
           </button>
         </div>
       )}
-      <div className={`preview-box ${vertical && showingProgram ? "vertical" : ""}`}>
-        {url ? (
-          <video
-            key={url}
-            ref={videoRef}
-            controls
-            src={url}
-            onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime * 1000)}
-          />
-        ) : (
-          <div className="empty">
-            {hasCameras ? (
-              <p>{showingProgram ? "Export in preparazione…" : "Proxy in preparazione o mancante…"}</p>
-            ) : (
-              <>
-                <p className="empty-title">Niente da mostrare (ancora)</p>
-                <p className="hint">Importa le clip dalla colonna a sinistra per vedere l'anteprima.</p>
-              </>
-            )}
-          </div>
-        )}
+      <div className="preview-matte">
+        <div className={`screen ${vertical && showingProgram ? "v916" : "v169"}`}>
+          {url ? (
+            <video
+              key={url}
+              ref={videoRef}
+              controls
+              src={url}
+              onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime * 1000)}
+            />
+          ) : (
+            <div className="empty">
+              {hasCameras ? (
+                <p>
+                  {showingProgram ? "Export in preparazione…" : "Proxy in preparazione o mancante…"}
+                </p>
+              ) : (
+                <>
+                  <p className="empty-title">Niente da mostrare (ancora)</p>
+                  <p className="hint">Importa le clip a sinistra per vedere l'anteprima.</p>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
       <div className="preview-caption">
         {showingProgram ? (

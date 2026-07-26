@@ -1,4 +1,11 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ApiError,
   api,
@@ -284,6 +291,10 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [busy, setBusy] = useState(false);
   const [platform, setPlatform] = useState("youtube");
   const [asrLang, setAsrLang] = useState("auto"); // lingua parlato per l'ASR (#6)
+  // layout NLE (#16): pannelli richiudibili + altezza timeline ridimensionabile
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [tlHeight, setTlHeight] = useState(280);
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [timelineMsg, setTimelineMsg] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
@@ -485,6 +496,21 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     setPlayheadMs(at);
   }
 
+  // trascina la maniglia sopra la timeline: giù = video più grande, su = timeline più grande (#16)
+  function onTlResize(e: ReactPointerEvent<HTMLDivElement>) {
+    const startY = e.clientY;
+    const startH = tlHeight;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) =>
+      setTlHeight(Math.max(140, Math.min(560, startH - (ev.clientY - startY))));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
   // caption AI: genera i testi dei post per tutte le piattaforme (richiede il modello sul server)
   function runCaption() {
     setBusy(true);
@@ -645,8 +671,24 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const vertical = platform === "tiktok" || platform === "instagram";
 
   return (
-    <div className="app-shell">
-      <Topbar projectName={project?.name ?? "…"} steps={steps} onLogout={onLogout} />
+    <div
+      className={`app-shell ${leftOpen ? "" : "lc"} ${rightOpen ? "" : "rc"}`}
+      style={{ ["--tl" as string]: `${tlHeight}px` }}
+    >
+      <Topbar
+        projectName={project?.name ?? "…"}
+        steps={steps}
+        onLogout={onLogout}
+        leftOpen={leftOpen}
+        rightOpen={rightOpen}
+        onToggleLeft={() => setLeftOpen((v) => !v)}
+        onToggleRight={() => setRightOpen((v) => !v)}
+        onFocus={() => {
+          const anyOpen = leftOpen || rightOpen;
+          setLeftOpen(!anyOpen);
+          setRightOpen(!anyOpen);
+        }}
+      />
 
       <MediaBin cameras={cams} busy={busy} uploadProgress={uploadPct} onUpload={(f) => void doUpload(f)} />
 
@@ -714,6 +756,11 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       </main>
 
       <section className="timeline-area">
+        <div
+          className="tl-resizer"
+          onPointerDown={onTlResize}
+          title="Trascina su/giù per ridimensionare video e timeline"
+        />
         {timeline && program ? (
           <TimelineEditor
             timeline={timeline}

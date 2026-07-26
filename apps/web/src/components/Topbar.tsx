@@ -4,10 +4,20 @@ export function Topbar({
   projectName,
   steps,
   onLogout,
+  leftOpen,
+  rightOpen,
+  onToggleLeft,
+  onToggleRight,
+  onFocus,
 }: {
   projectName: string;
   steps: Step[];
   onLogout: () => void;
+  leftOpen: boolean;
+  rightOpen: boolean;
+  onToggleLeft: () => void;
+  onToggleRight: () => void;
+  onFocus: () => void;
 }) {
   return (
     <header className="topbar">
@@ -22,6 +32,25 @@ export function Topbar({
         ))}
       </nav>
       <div className="topbar-right">
+        <div className="view-ctl">
+          <button
+            className={leftOpen ? "" : "on"}
+            onClick={onToggleLeft}
+            title="Mostra/nascondi la colonna Media"
+          >
+            «
+          </button>
+          <button onClick={onFocus} title="Fullscreen editor (nascondi entrambi i lati)">
+            ⤢ Focus
+          </button>
+          <button
+            className={rightOpen ? "" : "on"}
+            onClick={onToggleRight}
+            title="Mostra/nascondi la colonna Clip/Esporta"
+          >
+            »
+          </button>
+        </div>
         <span className="project-name" title={projectName}>
           {projectName}
         </span>
