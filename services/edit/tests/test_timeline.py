@@ -9,7 +9,7 @@ from pathlib import Path
 import opentimelineio as otio
 from shotloom_edit.profiles import PROFILES
 from shotloom_edit.timeline import build_timeline, build_timelines
-from shotloom_types.project import Project
+from shotloom_types.project import EditRhythm, Project
 from shotloom_types.shot_scores import CameraScores, ScoreBucket, ShotScores
 from shotloom_types.sync import Method, SyncResult
 from shotloom_types.timeline import Clip, Meta, Role, Timeline
@@ -314,3 +314,124 @@ def test_teaser_full_mode_is_noop() -> None:
     assert (
         prog.clips[-1].timeline_out_ms == 24000
     )  # full ignora il target  # type: ignore[union-attr]
+
+
+# --- ritmo + speaker_follow (#4) ----------------------------------------------
+
+_ENERGY = {
+    "a": (1.0, 0.0, 0.5),
+    "b": (0.0, 1.0, 0.5),
+    "both": (1.0, 1.0, 0.8),
+    "none": (0.0, 0.0, 0.1),
+}
+
+
+def _speaker_scores(pattern: list[str]) -> ShotScores:
+    buckets = []
+    for i, p in enumerate(pattern):
+        ea, eb, ew = _ENERGY[p]
+        scores = {
+            "cam_a": CameraScores(speech=ea, sharpness=0.8, exposure=0.8),
+            "cam_b": CameraScores(speech=eb, sharpness=0.8, exposure=0.8),
+            "cam_wide": CameraScores(speech=ew, sharpness=0.8, exposure=0.8),
+        }
+        rec = "cam_a" if ea >= eb else "cam_b"
+        buckets.append(
+            ScoreBucket(index=i, start_ms=i * 1000, scores=scores, recommended_camera_id=rec)
+        )
+    return ShotScores(
+        schema_version="1.0",
+        bucket_ms=1000,
+        camera_ids=["cam_a", "cam_b", "cam_wide"],
+        buckets=buckets,
+    )
+
+
+def _project3() -> Project:
+    return Project.model_validate(
+        {
+            "schema_version": "1.0",
+            "id": str(uuid.uuid4()),
+            "name": "t3",
+            "created_at": "2026-01-01T00:00:00+00:00",
+            "updated_at": "2026-01-01T00:00:00+00:00",
+            "cameras": [
+                {"id": "cam_a", "label": "A", "path": "raw/a.mp4", "role": "ref"},
+                {"id": "cam_b", "label": "B", "path": "raw/b.mp4", "role": "additional"},
+                {"id": "cam_wide", "label": "W", "path": "raw/w.mp4", "role": "additional"},
+            ],
+            "settings": {"language": "it", "target_platforms": ["youtube"]},
+        }
+    )
+
+
+def _sync3() -> SyncResult:
+    return SyncResult(
+        schema_version="1.0",
+        ref_camera_id="cam_a",
+        offsets_ms={"cam_a": 0, "cam_b": -412, "cam_wide": 100},
+        confidence={"cam_b": 0.95, "cam_wide": 0.9},
+        method=Method.audio_xcorr,
+    )
+
+
+_ROLES2 = {"cam_a": "speaker_a", "cam_b": "speaker_b"}
+_ROLES3 = {"cam_a": "speaker_a", "cam_b": "speaker_b", "cam_wide": "wide"}
+
+
+def test_speaker_follow_two_close_follows_speaker() -> None:
+    scores = _speaker_scores(["a"] * 5 + ["b"] * 5)  # parla A poi B
+    tl = build_timeline(
+        _project(),
+        _sync(),
+        scores,
+        YOUTUBE,
+        rhythm=EditRhythm(strategy="speaker_follow"),
+        roles=_ROLES2,
+    )
+    clips = _program(tl).clips  # type: ignore[union-attr]
+    assert [c.camera_id for c in clips] == ["cam_a", "cam_b"]
+    assert all("speaker_follow" in (c.meta.reason or "") for c in clips if c.meta)
+
+
+def test_speaker_follow_three_cam_wide_on_overlap_and_silence() -> None:
+    scores = _speaker_scores(["a"] * 4 + ["b"] * 4 + ["both"] * 4 + ["none"] * 4)
+    tl = build_timeline(
+        _project3(),
+        _sync3(),
+        scores,
+        YOUTUBE,
+        rhythm=EditRhythm(strategy="speaker_follow", cam_layout="two_close_plus_wide"),
+        roles=_ROLES3,
+    )
+    clips = _program(tl).clips  # type: ignore[union-attr]
+    cams = [c.camera_id for c in clips]
+    # A→close A, B→close B, overlap+silenzio→wide (contiguo = un solo segmento wide)
+    assert cams == ["cam_a", "cam_b", "cam_wide"]
+    reasons = [c.meta.reason for c in clips if c.meta]
+    assert "cam_a" in reasons[0] and "cam_b" in reasons[1] and "wide_overlap" in reasons[2]
+
+
+def test_speaker_follow_falls_back_to_score_without_roles() -> None:
+    scores = _speaker_scores(["a"] * 5 + ["b"] * 5)
+    tl = build_timeline(
+        _project(),
+        _sync(),
+        scores,
+        YOUTUBE,
+        rhythm=EditRhythm(strategy="speaker_follow"),
+        roles={},
+    )
+    clips = _program(tl).clips  # type: ignore[union-attr]
+    assert all("speaker_follow" not in (c.meta.reason or "") for c in clips if c.meta)
+
+
+def test_rhythm_preset_punchy_cuts_more_than_default() -> None:
+    scores = _scores(["cam_a"] * 20)  # una cam dominante → tagli di varietà
+    n_default = len(_program(build_timeline(_project(), _sync(), scores, YOUTUBE)).clips)  # type: ignore[union-attr]
+    n_punchy = len(
+        _program(
+            build_timeline(_project(), _sync(), scores, YOUTUBE, rhythm=EditRhythm(preset="punchy"))
+        ).clips  # type: ignore[union-attr]
+    )
+    assert n_punchy > n_default

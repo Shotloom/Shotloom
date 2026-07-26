@@ -372,3 +372,32 @@ def test_patch_settings_branding(client: TestClient, tmp_path: Path) -> None:
     assert resp.json()["settings"]["branding"]["youtube"]["intro"] == "branding/yt.mp4"
     resp2 = client.get(f"/v1/projects/{project_id}", headers=AUTH)
     assert resp2.json()["project"]["settings"]["branding"]["youtube"]["intro"] == "branding/yt.mp4"
+
+
+def test_patch_edit_rhythm(client: TestClient, tmp_path: Path) -> None:
+    """#4: ritmo/strategia persistiti nei settings del progetto."""
+    project_id = _register(client, tmp_path / "proj")
+    resp = client.patch(
+        f"/v1/projects/{project_id}/settings",
+        json={"edit_rhythm": {"preset": "punchy", "strategy": "speaker_follow"}},
+        headers=AUTH,
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["settings"]["edit_rhythm"]["preset"] == "punchy"
+    resp2 = client.get(f"/v1/projects/{project_id}", headers=AUTH)
+    assert resp2.json()["project"]["settings"]["edit_rhythm"]["strategy"] == "speaker_follow"
+
+
+def test_patch_camera_roles(client: TestClient, tmp_path: Path, cfr_clip: Path) -> None:
+    """#4: assegnazione ruoli di montaggio alle camere."""
+    project_id = _register(client, tmp_path / "proj")
+    client.post(f"/v1/projects/{project_id}/import", json={"files": [str(cfr_clip)]}, headers=AUTH)
+    proj = client.get(f"/v1/projects/{project_id}", headers=AUTH).json()["project"]
+    cam_id = proj["cameras"][0]["id"]
+    resp = client.patch(
+        f"/v1/projects/{project_id}/cameras",
+        json={"edit_roles": {cam_id: "speaker_a"}},
+        headers=AUTH,
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["cameras"][0]["edit_role"] == "speaker_a"

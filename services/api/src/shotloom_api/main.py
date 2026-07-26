@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from shotloom_media.ingest import ingest
 from shotloom_types.io import atomic_write_json, load_project
-from shotloom_types.project import Branding, Durations
+from shotloom_types.project import Branding, Durations, EditRhythm, EditRole
 from shotloom_types.timeline import Timeline
 
 from .jobs import JobManager, read_job
@@ -97,6 +97,13 @@ class SettingsPatch(BaseModel):
     durations: dict[str, Durations] | None = None
     # intro/outro per piattaforma (#17): {"youtube": {"intro": "branding/yt.mp4"}}
     branding: dict[str, Branding] | None = None
+    # ritmo + strategia di montaggio (#4)
+    edit_rhythm: EditRhythm | None = None
+
+
+class CameraRolesPatch(BaseModel):
+    # ruoli di montaggio per lo speaker_follow (#4): {"cam_a": "speaker_a", ...}
+    edit_roles: dict[str, str | None]
 
 
 @asynccontextmanager
@@ -260,10 +267,27 @@ def patch_settings(project_id: str, body: SettingsPatch) -> dict[str, Any]:
         project.settings.durations = body.durations
     if body.branding is not None:
         project.settings.branding = body.branding
+    if body.edit_rhythm is not None:
+        project.settings.edit_rhythm = body.edit_rhythm
     atomic_write_json(
         project_dir / "project.json", project.model_dump(mode="json", exclude_none=True)
     )
     return {"status": "ok", "settings": project.settings.model_dump(mode="json", exclude_none=True)}
+
+
+@app.patch("/v1/projects/{project_id}/cameras", dependencies=[Depends(require_token)])
+def patch_cameras(project_id: str, body: CameraRolesPatch) -> dict[str, Any]:
+    """Assegna i ruoli di montaggio alle camere (speaker_a/speaker_b/wide/other, #4)."""
+    project_dir = _project_dir(project_id)
+    project = load_project(project_dir)
+    for cam in project.cameras:
+        if cam.id in body.edit_roles:
+            value = body.edit_roles[cam.id]
+            cam.edit_role = EditRole(value) if value else None
+    atomic_write_json(
+        project_dir / "project.json", project.model_dump(mode="json", exclude_none=True)
+    )
+    return {"status": "ok", "cameras": [c.model_dump(mode="json") for c in project.cameras]}
 
 
 @app.api_route(

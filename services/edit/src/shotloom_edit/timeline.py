@@ -12,10 +12,11 @@ porta `reason` ispezionabile (NFR7).
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from shotloom_types.io import atomic_write_json, load_project
-from shotloom_types.project import Project
+from shotloom_types.project import EditRhythm, Project
 from shotloom_types.shot_scores import CameraScores, ScoreBucket, ShotScores
 from shotloom_types.sync import SyncResult
 from shotloom_types.timeline import Clip, Kind, Meta, Platform, Role, Timeline, Track
@@ -25,6 +26,133 @@ from .profiles import PROFILES, PlatformProfile
 
 HOOK_MAX_SKIP_MS = 5000
 HOOK_MIN_COMPOSITE = 0.3
+SPEECH_ACTIVE = 0.3  # soglia energia VAD per considerare uno speaker "attivo" (#4)
+
+# preset ritmo (#4): (moltiplicatore hold, moltiplicatore densità tagli) sul profilo
+_RHYTHM_PRESETS: dict[str, tuple[float, float]] = {
+    "calm": (1.6, 0.6),
+    "balanced": (1.0, 1.0),
+    "punchy": (0.6, 1.6),
+    "platform_default": (1.0, 1.0),
+}
+
+
+def _effective_profile(profile: PlatformProfile, rhythm: EditRhythm | None) -> PlatformProfile:
+    """Applica preset ritmo + override numerici al profilo piattaforma (#4).
+
+    Nessun rhythm (o platform_default senza override) → profilo invariato: lo strategy
+    `score` resta identico ad oggi.
+    """
+    if rhythm is None:
+        return profile
+    preset = rhythm.preset.value if rhythm.preset else "platform_default"
+    hold_mult, cuts_mult = _RHYTHM_PRESETS.get(preset, (1.0, 1.0))
+    return replace(
+        profile,
+        min_hold_ms=rhythm.min_hold_ms or round(profile.min_hold_ms * hold_mult),
+        max_hold_ms=rhythm.max_hold_ms or round(profile.max_hold_ms * hold_mult),
+        max_cuts_per_min=rhythm.max_cuts_per_min
+        or max(1, round(profile.max_cuts_per_min * cuts_mult)),
+    )
+
+
+def _speech(bucket: ScoreBucket, cam: str | None) -> float:
+    if not cam:
+        return 0.0
+    s = bucket.scores.get(cam)
+    return (s.speech or 0.0) if s else 0.0
+
+
+def _cam_by_role(roles: dict[str, str | None], role: str) -> str | None:
+    return next((cid for cid, r in roles.items() if r == role), None)
+
+
+def _resolve_speaker_layout(
+    rhythm: EditRhythm | None, roles: dict[str, str | None]
+) -> tuple[str, str, str, str | None] | None:
+    """(layout, cam_a, cam_b, cam_wide|None) per lo speaker_follow, o None se i ruoli
+    non bastano (→ fallback allo strategy `score`)."""
+    a = _cam_by_role(roles, "speaker_a")
+    b = _cam_by_role(roles, "speaker_b")
+    w = _cam_by_role(roles, "wide")
+    layout = rhythm.cam_layout.value if rhythm and rhythm.cam_layout else "auto"
+    if layout == "auto":
+        if a and b and w:
+            layout = "two_close_plus_wide"
+        elif a and b:
+            layout = "two_close"
+        else:
+            return None
+    if layout == "two_close_plus_wide" and a and b and w:
+        return (layout, a, b, w)
+    if layout == "two_close" and a and b:
+        return (layout, a, b, None)
+    return None
+
+
+def _desired_cam(
+    bucket: ScoreBucket, a_cam: str, b_cam: str, wide_cam: str | None, layout: str
+) -> str:
+    """Cam ideale per un bucket: close di chi parla; wide su overlap/silenzio (3-cam)."""
+    a, b = _speech(bucket, a_cam), _speech(bucket, b_cam)
+    if layout == "two_close_plus_wide" and wide_cam:
+        both = a >= SPEECH_ACTIVE and b >= SPEECH_ACTIVE
+        neither = a < SPEECH_ACTIVE and b < SPEECH_ACTIVE
+        if both or neither:
+            return wide_cam
+    return a_cam if a >= b else b_cam
+
+
+def _speaker_segments(
+    buckets: list[ScoreBucket],
+    profile: PlatformProfile,
+    bucket_ms: int,
+    start_idx: int,
+    a_cam: str,
+    b_cam: str,
+    wide_cam: str | None,
+    layout: str,
+) -> list[tuple[int, int, str]]:
+    """Segmenti (t0,t1,cam) che seguono il parlante (#4), con hysteresis anti-flicker
+    e cutaway di varietà sulla wide (non sull'altro close)."""
+    min_hold = max(1, profile.min_hold_ms // bucket_ms)
+    max_hold = max(min_hold, profile.max_hold_ms // bucket_ms)
+    max_cuts = profile.max_cuts_per_min
+    desired = [_desired_cam(b, a_cam, b_cam, wide_cam, layout) for b in buckets]
+    segments: list[tuple[int, int, str]] = []
+    cuts: list[int] = []
+    seg_start = start_idx
+    current = desired[start_idx]
+    for i in range(start_idx + 1, len(buckets)):
+        recent = sum(1 for c in cuts if i - c < 60_000 // bucket_ms)
+        want = desired[i]
+        if want != current and i - seg_start >= min_hold and recent < max_cuts:
+            # hysteresis: il nuovo target deve reggere min_hold prima di tagliare
+            hold_ok = all(desired[j] == want for j in range(i, min(i + min_hold, len(buckets))))
+            if hold_ok:
+                segments.append((seg_start * bucket_ms, i * bucket_ms, current))
+                cuts.append(i)
+                seg_start, current = i, want
+                continue
+        if i - seg_start >= max_hold and recent < max_cuts and wide_cam and current != wide_cam:
+            segments.append((seg_start * bucket_ms, i * bucket_ms, current))
+            cuts.append(i)
+            seg_start, current = i, wide_cam
+    segments.append((seg_start * bucket_ms, len(buckets) * bucket_ms, current))
+    return segments
+
+
+def _speaker_reason(
+    bucket: ScoreBucket, cam: str, a_cam: str, b_cam: str, wide_cam: str | None
+) -> str:
+    """reason ispezionabile per lo speaker_follow (#4)."""
+    if cam == wide_cam:
+        a, b = _speech(bucket, a_cam), _speech(bucket, b_cam)
+        both = a >= SPEECH_ACTIVE and b >= SPEECH_ACTIVE
+        neither = a < SPEECH_ACTIVE and b < SPEECH_ACTIVE
+        tag = "wide_overlap" if both else "wide_silence" if neither else "wide_variety"
+        return f"speaker_follow: {tag}"
+    return f"speaker_follow: {cam} (energy {_speech(bucket, cam):.2f})"
 
 
 def _composite(scores: CameraScores) -> float:
@@ -301,6 +429,8 @@ def build_timeline(
     best_cam: str | None = None,
     duration_mode: str = "full",
     duration_target_ms: int | None = None,
+    rhythm: EditRhythm | None = None,
+    roles: dict[str, str | None] | None = None,
 ) -> Timeline:
     bucket_ms = scores.bucket_ms
     buckets = scores.buckets
@@ -308,9 +438,20 @@ def build_timeline(
         raise ValueError("shot_scores senza bucket")
     ref_id = sync.ref_camera_id
     offsets = sync.offsets_ms
+    profile = _effective_profile(profile, rhythm)  # preset ritmo + override (#4)
     start_idx = _hook_start(buckets, profile, bucket_ms)
 
-    segments = list(_segments(buckets, profile, bucket_ms, start_idx, offsets))
+    # strategia di montaggio (#4): speaker_follow se i ruoli lo permettono, altrimenti score
+    strategy = rhythm.strategy.value if rhythm and rhythm.strategy else "score"
+    speaker = _resolve_speaker_layout(rhythm, roles or {}) if strategy == "speaker_follow" else None
+    if speaker is not None:
+        s_layout, a_cam, b_cam, wide_cam = speaker
+        segments = _speaker_segments(
+            buckets, profile, bucket_ms, start_idx, a_cam, b_cam, wide_cam, s_layout
+        )
+    else:
+        segments = list(_segments(buckets, profile, bucket_ms, start_idx, offsets))
+
     # teaser/anteprima per piattaforma (#30): riduci a un sottoinsieme entro il target
     teaser = False
     if duration_mode in ("target", "highlight") and duration_target_ms:
@@ -321,7 +462,11 @@ def build_timeline(
     cursor = 0
     for t0, t1, cam_id in segments:
         src_in = t0 - offsets.get(cam_id, 0)
-        reason = _reason(buckets[t0 // bucket_ms], cam_id)
+        bucket = buckets[t0 // bucket_ms]
+        if speaker is not None:
+            reason = _speaker_reason(bucket, cam_id, speaker[1], speaker[2], speaker[3])
+        else:
+            reason = _reason(bucket, cam_id)
         if teaser:
             reason = f"teaser {_segment_score(buckets, bucket_ms, t0, t1):.2f} · {reason}"
         if src_in < 0:
@@ -410,6 +555,11 @@ def build_timelines(
 
     # durata/teaser per piattaforma (#30): full | target (target_ms) | highlight
     durations = getattr(project.settings, "durations", None) or {}
+    # ritmo + ruoli camera (#4): stessi per tutte le piattaforme
+    rhythm = getattr(project.settings, "edit_rhythm", None)
+    roles = {
+        c.id: (str(c.edit_role) if getattr(c, "edit_role", None) else None) for c in project.cameras
+    }
 
     out_dir = project_dir / "timeline"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -432,6 +582,8 @@ def build_timelines(
             best_cam=best_cam,
             duration_mode=d_mode,
             duration_target_ms=d_target,
+            rhythm=rhythm,
+            roles=roles,
         )
         atomic_write_json(
             out_dir / f"edit_{name}.json",

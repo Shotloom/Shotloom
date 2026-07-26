@@ -76,17 +76,24 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ platform, subtitles_mode: subtitlesMode, branding }),
     }),
-  // settings per piattaforma: durata/teaser (#30) e intro/outro (#17)
+  // settings: durata/teaser (#30), intro/outro (#17), ritmo/strategia (#4)
   patchSettings: (
     id: string,
     body: {
       durations?: Record<string, { mode: string; target_ms: number | null }>;
       branding?: Record<string, { intro: string | null; outro: string | null }>;
+      edit_rhythm?: { preset?: string; strategy?: string; cam_layout?: string };
     }
   ) =>
     req<{ status: string }>(`/v1/projects/${id}/settings`, {
       method: "PATCH",
       body: JSON.stringify(body),
+    }),
+  // ruoli di montaggio delle camere per lo speaker_follow (#4)
+  patchCameras: (id: string, editRoles: Record<string, string | null>) =>
+    req<{ status: string }>(`/v1/projects/${id}/cameras`, {
+      method: "PATCH",
+      body: JSON.stringify({ edit_roles: editRoles }),
     }),
 };
 

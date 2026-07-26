@@ -300,6 +300,9 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   // intro/outro per piattaforma (#17) + toggle sigla per singolo export
   const [brandingPaths, setBrandingPaths] = useState<Record<string, { intro: string | null; outro: string | null }>>({});
   const [brandingOn, setBrandingOn] = useState(true);
+  // ritmo + strategia di montaggio (#4) e ruoli camera per lo speaker_follow
+  const [rhythm, setRhythm] = useState({ preset: "platform_default", strategy: "score", cam_layout: "auto" });
+  const [camRoles, setCamRoles] = useState<Record<string, string>>({});
   // layout NLE (#16): pannelli richiudibili + altezza timeline ridimensionabile
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -321,11 +324,22 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const videoElRef = useRef<HTMLVideoElement>(null); // elemento <video> (playhead/seek, #7)
   const syncRef = useRef<Record<string, number> | null>(null);
 
-  // carica i settings per-piattaforma salvati quando il progetto cambia (#30, #17)
+  // carica i settings per-piattaforma salvati quando il progetto cambia (#30, #17, #4)
   useEffect(() => {
     const s = project?.settings;
     if (s?.durations) setDurations(s.durations as Record<string, { mode: string; target_ms: number | null }>);
     if (s?.branding) setBrandingPaths(s.branding as Record<string, { intro: string | null; outro: string | null }>);
+    if (s?.edit_rhythm) {
+      const r = s.edit_rhythm as { preset?: string; strategy?: string; cam_layout?: string };
+      setRhythm((prev) => ({
+        preset: r.preset ?? prev.preset,
+        strategy: r.strategy ?? prev.strategy,
+        cam_layout: r.cam_layout ?? prev.cam_layout,
+      }));
+    }
+    if (project?.cameras) {
+      setCamRoles(Object.fromEntries(project.cameras.map((c) => [c.id, c.edit_role ?? ""])));
+    }
   }, [project]);
 
   const refresh = useCallback(async () => {
@@ -538,6 +552,21 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
 
   function saveBranding() {
     void api.patchSettings(id, { branding: brandingPaths }).catch(() => {});
+  }
+
+  // ritmo/strategia di montaggio (#4)
+  function setRhythmField(field: "preset" | "strategy" | "cam_layout", value: string) {
+    const next = { ...rhythm, [field]: value };
+    setRhythm(next);
+    void api.patchSettings(id, { edit_rhythm: next }).catch(() => {});
+  }
+
+  // ruolo di montaggio di una camera (speaker_a / speaker_b / wide / other)
+  function setCamRole(camId: string, role: string) {
+    const next = { ...camRoles, [camId]: role };
+    setCamRoles(next);
+    const payload = Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v || null]));
+    void api.patchCameras(id, payload).catch(() => {});
   }
 
   // rigenera il montaggio AI da zero ignorando i clip bloccati (#25)
@@ -811,7 +840,69 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
                 <option value="de">tedesco</option>
               </select>
             </label>
+            <label>
+              Ritmo
+              <select
+                value={rhythm.preset}
+                onChange={(e) => setRhythmField("preset", e.target.value)}
+                disabled={busy}
+                title="Densità dei tagli"
+              >
+                <option value="platform_default">default piattaforma</option>
+                <option value="calm">calmo</option>
+                <option value="balanced">bilanciato</option>
+                <option value="punchy">incalzante</option>
+              </select>
+            </label>
+            <label>
+              Strategia
+              <select
+                value={rhythm.strategy}
+                onChange={(e) => setRhythmField("strategy", e.target.value)}
+                disabled={busy}
+                title="Come sceglie la camera"
+              >
+                <option value="score">score (qualità)</option>
+                <option value="speaker_follow">segui chi parla</option>
+              </select>
+            </label>
           </div>
+          {rhythm.strategy === "speaker_follow" && (
+            <div className="pipeline-settings roles">
+              <label>
+                Layout
+                <select
+                  value={rhythm.cam_layout}
+                  onChange={(e) => setRhythmField("cam_layout", e.target.value)}
+                  disabled={busy}
+                >
+                  <option value="auto">auto</option>
+                  <option value="two_close">2 close (A/B)</option>
+                  <option value="two_close_plus_wide">2 close + wide</option>
+                </select>
+              </label>
+              {cams.map((c) => (
+                <label key={c.id}>
+                  {c.label}
+                  <select
+                    value={camRoles[c.id] ?? ""}
+                    onChange={(e) => setCamRole(c.id, e.target.value)}
+                    disabled={busy}
+                    title="Ruolo di montaggio della camera"
+                  >
+                    <option value="">—</option>
+                    <option value="speaker_a">close A</option>
+                    <option value="speaker_b">close B</option>
+                    <option value="wide">wide</option>
+                    <option value="other">altro</option>
+                  </select>
+                </label>
+              ))}
+              <span className="hint">
+                lo speaker_follow richiede close A/B (e wide per 3 cam); senza ruoli usa «score»
+              </span>
+            </div>
+          )}
           <button
             className="pipeline-run"
             onClick={() => void runPipeline()}

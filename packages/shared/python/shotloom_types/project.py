@@ -14,6 +14,14 @@ class Role(StrEnum):
     additional = 'additional'
 
 
+class EditRole(Enum):
+    speaker_a = 'speaker_a'
+    speaker_b = 'speaker_b'
+    wide = 'wide'
+    other = 'other'
+    NoneType_None = None
+
+
 class Camera(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -22,6 +30,10 @@ class Camera(BaseModel):
     label: str
     path: str
     role: Role | None = 'additional'
+    edit_role: EditRole | None = Field(
+        default=None,
+        description="Ruolo di montaggio per lo speaker_follow (#4): close A/B, wide d'insieme, o altro.",
+    )
 
 
 class TargetPlatform(StrEnum):
@@ -79,6 +91,55 @@ class Branding(BaseModel):
     )
 
 
+class Preset(Enum):
+    calm = 'calm'
+    balanced = 'balanced'
+    punchy = 'punchy'
+    platform_default = 'platform_default'
+    NoneType_None = None
+
+
+class Strategy(Enum):
+    score = 'score'
+    speaker_follow = 'speaker_follow'
+    NoneType_None = None
+
+
+class CamLayout(Enum):
+    auto = 'auto'
+    two_close = 'two_close'
+    two_close_plus_wide = 'two_close_plus_wide'
+    NoneType_None = None
+
+
+class EditRhythm(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    preset: Preset | None = Field(
+        default=None,
+        description='Moltiplica hold/densità del profilo piattaforma; null = platform_default.',
+    )
+    strategy: Strategy | None = Field(
+        default=None,
+        description='score (default) = attuale; speaker_follow = segue chi parla (richiede ruoli cam).',
+    )
+    cam_layout: CamLayout | None = Field(
+        default=None,
+        description='Layout multicam per lo speaker_follow; null/auto lo deduce dai ruoli.',
+    )
+    min_hold_ms: int | None = Field(
+        default=None, description='Override durata minima segmento.'
+    )
+    max_hold_ms: int | None = Field(
+        default=None,
+        description='Override durata massima prima del cutaway di varietà.',
+    )
+    max_cuts_per_min: int | None = Field(
+        default=None, description='Override cap densità tagli.'
+    )
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -105,6 +166,11 @@ class Settings(BaseModel):
     branding: dict[str, Branding] | None = Field(
         default=None,
         description='Intro/outro (sigla) per piattaforma (#17): path video relativi al progetto.',
+    )
+    edit_rhythm: EditRhythm | None = Field(
+        default=None,
+        description='Ritmo dei tagli e strategia di montaggio (#4).',
+        title='EditRhythm',
     )
 
 

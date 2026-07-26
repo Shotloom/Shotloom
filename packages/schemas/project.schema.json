@@ -21,7 +21,13 @@
           "id": { "type": "string" },
           "label": { "type": "string" },
           "path": { "type": "string" },
-          "role": { "type": "string", "enum": ["ref", "additional"], "default": "additional" }
+          "role": { "type": "string", "enum": ["ref", "additional"], "default": "additional" },
+          "edit_role": {
+            "type": ["string", "null"],
+            "enum": ["speaker_a", "speaker_b", "wide", "other", null],
+            "default": null,
+            "description": "Ruolo di montaggio per lo speaker_follow (#4): close A/B, wide d'insieme, o altro."
+          }
         },
         "additionalProperties": false
       }
@@ -102,6 +108,35 @@
             },
             "additionalProperties": false
           }
+        },
+        "edit_rhythm": {
+          "type": "object",
+          "title": "EditRhythm",
+          "description": "Ritmo dei tagli e strategia di montaggio (#4).",
+          "properties": {
+            "preset": {
+              "type": ["string", "null"],
+              "enum": ["calm", "balanced", "punchy", "platform_default", null],
+              "default": null,
+              "description": "Moltiplica hold/densità del profilo piattaforma; null = platform_default."
+            },
+            "strategy": {
+              "type": ["string", "null"],
+              "enum": ["score", "speaker_follow", null],
+              "default": null,
+              "description": "score (default) = attuale; speaker_follow = segue chi parla (richiede ruoli cam)."
+            },
+            "cam_layout": {
+              "type": ["string", "null"],
+              "enum": ["auto", "two_close", "two_close_plus_wide", null],
+              "default": null,
+              "description": "Layout multicam per lo speaker_follow; null/auto lo deduce dai ruoli."
+            },
+            "min_hold_ms": { "type": ["integer", "null"], "default": null, "description": "Override durata minima segmento." },
+            "max_hold_ms": { "type": ["integer", "null"], "default": null, "description": "Override durata massima prima del cutaway di varietà." },
+            "max_cuts_per_min": { "type": ["integer", "null"], "default": null, "description": "Override cap densità tagli." }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

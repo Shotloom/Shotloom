@@ -27,6 +27,10 @@ export interface Camera {
   label: string;
   path: string;
   role?: "ref" | "additional";
+  /**
+   * Ruolo di montaggio per lo speaker_follow (#4): close A/B, wide d'insieme, o altro.
+   */
+  edit_role?: "speaker_a" | "speaker_b" | "wide" | "other" | null;
 }
 export interface ProjectSettings {
   language: string;
@@ -62,6 +66,7 @@ export interface ProjectSettings {
   branding?: {
     [k: string]: PlatformBranding;
   };
+  edit_rhythm?: EditRhythm;
 }
 export interface PlatformDuration {
   /**
@@ -82,4 +87,33 @@ export interface PlatformBranding {
    * Path (relativo al progetto) del video di outro; null = nessuno.
    */
   outro?: string | null;
+}
+/**
+ * Ritmo dei tagli e strategia di montaggio (#4).
+ */
+export interface EditRhythm {
+  /**
+   * Moltiplica hold/densità del profilo piattaforma; null = platform_default.
+   */
+  preset?: "calm" | "balanced" | "punchy" | "platform_default" | null;
+  /**
+   * score (default) = attuale; speaker_follow = segue chi parla (richiede ruoli cam).
+   */
+  strategy?: "score" | "speaker_follow" | null;
+  /**
+   * Layout multicam per lo speaker_follow; null/auto lo deduce dai ruoli.
+   */
+  cam_layout?: "auto" | "two_close" | "two_close_plus_wide" | null;
+  /**
+   * Override durata minima segmento.
+   */
+  min_hold_ms?: number | null;
+  /**
+   * Override durata massima prima del cutaway di varietà.
+   */
+  max_hold_ms?: number | null;
+  /**
+   * Override cap densità tagli.
+   */
+  max_cuts_per_min?: number | null;
 }
