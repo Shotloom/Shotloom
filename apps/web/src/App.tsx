@@ -295,6 +295,8 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [subLang, setSubLang] = useState("source"); // lingua sottotitoli; "source" = come parlato (#3)
   const [subMode, setSubMode] = useState("sidecar"); // off / sidecar (.srt) / burn (nel video) (#3)
   const [subsReady, setSubsReady] = useState(false); // sottotitoli tradotti pronti (#3)
+  // durata/teaser per piattaforma (#30): { tiktok: { mode, target_ms } }
+  const [durations, setDurations] = useState<Record<string, { mode: string; target_ms: number | null }>>({});
   // layout NLE (#16): pannelli richiudibili + altezza timeline ridimensionabile
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -315,6 +317,12 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const videoRef = useRef<string | null>(null); // object URL corrente
   const videoElRef = useRef<HTMLVideoElement>(null); // elemento <video> (playhead/seek, #7)
   const syncRef = useRef<Record<string, number> | null>(null);
+
+  // carica le durate/teaser salvate quando il progetto cambia (#30)
+  useEffect(() => {
+    const saved = project?.settings?.durations;
+    if (saved) setDurations(saved as Record<string, { mode: string; target_ms: number | null }>);
+  }, [project]);
 
   const refresh = useCallback(async () => {
     const resp = await api.getProject(id);
@@ -497,6 +505,23 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
         setJobs((s) => ({ ...s, subtitles: { status: "failed", progress: 0, error: String(e) } }));
         setBusy(false);
       });
+  }
+
+  // durata/teaser della piattaforma corrente (#30): preset in secondi o "full"
+  function durationPreset(): string {
+    const cur = durations[platform];
+    if (!cur || cur.mode !== "target" || !cur.target_ms) return "full";
+    return String(Math.round(cur.target_ms / 1000));
+  }
+
+  function setDurationPreset(preset: string) {
+    const value =
+      preset === "full"
+        ? { mode: "full", target_ms: null }
+        : { mode: "target", target_ms: Number(preset) * 1000 };
+    const next = { ...durations, [platform]: value };
+    setDurations(next);
+    void api.patchSettings(id, next).catch(() => {});
   }
 
   // rigenera il montaggio AI da zero ignorando i clip bloccati (#25)
@@ -875,6 +900,18 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
               </option>
             ))}
           </select>
+          <label className="export-opt">
+            Durata montaggio
+            <select value={durationPreset()} onChange={(e) => setDurationPreset(e.target.value)} disabled={busy}>
+              <option value="full">intera</option>
+              <option value="30">teaser 30s</option>
+              <option value="60">teaser 60s</option>
+              <option value="90">teaser 90s</option>
+            </select>
+          </label>
+          {durationPreset() !== "full" && (
+            <div className="hint">rilancia «Analizza e monta» per applicare il teaser</div>
+          )}
           <label className="export-opt">
             Sottotitoli
             <select value={subMode} onChange={(e) => setSubMode(e.target.value)} disabled={busy}>

@@ -13,6 +13,24 @@
 - **TikTok / IG:** hook nei primi 3s, tagli più frequenti, crop smart
 - **Facebook:** intermedio
 
+## Durata / teaser per piattaforma (#30)
+
+Ogni piattaforma può avere una **durata diversa**: TikTok/Reels vogliono un
+teaser corto del girato, non l'intero video come YouTube. Config per piattaforma
+in `project.settings.durations` (persistita via `PATCH /v1/projects/{id}/settings`):
+
+| `mode` | Effetto |
+|--------|---------|
+| `full` *(default)* | tutto il girato montato |
+| `target` | montaggio ridotto entro `target_ms` (es. 60000) |
+| `highlight` | come `target`, con i momenti migliori (v1: stessa selezione a punteggio) |
+
+La selezione tiene l'**hook** (apertura forte) più i segmenti a punteggio più alto
+(speech/qualità) finché sta nel target, in ordine cronologico; l'ultimo segmento è
+rifilato per centrare la durata. Ogni clip porta un `reason` con «teaser <score>».
+L'audio del teaser è tagliato per segmento (l'audio continuo non combacerebbe coi
+salti). I sottotitoli sono riallineati alla timeline accorciata in export (#3).
+
 ## Encoding
 
 - Default: **libx264 + AAC** (CPU, identico ovunque).

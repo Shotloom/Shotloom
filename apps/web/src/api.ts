@@ -76,6 +76,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ platform, subtitles_mode: subtitlesMode }),
     }),
+  // durata/teaser per piattaforma (#30): { tiktok: { mode: "target", target_ms: 60000 } }
+  patchSettings: (id: string, durations: Record<string, { mode: string; target_ms: number | null }>) =>
+    req<{ status: string }>(`/v1/projects/${id}/settings`, {
+      method: "PATCH",
+      body: JSON.stringify({ durations }),
+    }),
 };
 
 /** Token di sessione dal server senza copiarlo dai log (#26). null se non esposto. */

@@ -45,6 +45,26 @@ class SubtitlesMode(Enum):
     NoneType_None = None
 
 
+class Mode(StrEnum):
+    full = 'full'
+    target = 'target'
+    highlight = 'highlight'
+
+
+class Durations(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    mode: Mode | None = Field(
+        default='full',
+        description='full = tutto il girato; target = entro target_ms; highlight = momenti migliori entro target_ms.',
+    )
+    target_ms: int | None = Field(
+        default=None,
+        description='Durata bersaglio in ms per target/highlight (es. 60000).',
+    )
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -63,6 +83,10 @@ class Settings(BaseModel):
     subtitle_language: str | None = Field(
         default=None,
         description='Lingua dei sottotitoli; se diversa dal parlato si traduce in locale. null/uguale = lingua del parlato.',
+    )
+    durations: dict[str, Durations] | None = Field(
+        default=None,
+        description='Durata del montaggio per piattaforma (#30): teaser/anteprima corta configurabile.',
     )
 
 

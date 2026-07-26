@@ -106,6 +106,52 @@ def _segments(
     return segments
 
 
+def _segment_score(buckets: list[ScoreBucket], bucket_ms: int, t0: int, t1: int) -> float:
+    """Forza media di un segmento: composite (speech/qualità) sui suoi bucket."""
+    i0 = t0 // bucket_ms
+    i1 = max(i0 + 1, t1 // bucket_ms)
+    vals = [
+        max((_composite(s) for s in buckets[i].scores.values()), default=0.0)
+        for i in range(i0, min(i1, len(buckets)))
+    ]
+    return sum(vals) / len(vals) if vals else 0.0
+
+
+def _select_teaser(
+    segments: list[tuple[int, int, str]],
+    buckets: list[ScoreBucket],
+    bucket_ms: int,
+    target_ms: int,
+) -> tuple[list[tuple[int, int, str]], bool]:
+    """Sottoinsieme di segmenti entro `target_ms` (#30): hook + i più forti, in ordine.
+
+    Ritorna (segmenti, is_teaser). Se il montaggio è già ≤ target (o target non valido)
+    ritorna i segmenti invariati con is_teaser=False. L'ultimo aggiunto (il meno forte)
+    viene rifilato per centrare il target; ordine finale cronologico.
+    """
+    total = sum(t1 - t0 for t0, t1, _ in segments)
+    if target_ms <= 0 or total <= target_ms or len(segments) <= 1:
+        return segments, False
+    rest = sorted(
+        range(1, len(segments)),
+        key=lambda i: _segment_score(buckets, bucket_ms, segments[i][0], segments[i][1]),
+        reverse=True,
+    )
+    chosen: list[int] = []
+    acc = 0
+    for i in [0, *rest]:  # il primo segmento (hook) è sempre incluso
+        if acc >= target_ms:
+            break
+        chosen.append(i)
+        acc += segments[i][1] - segments[i][0]
+    segs = list(segments)
+    over = acc - target_ms
+    if over > 0:
+        t0, t1, cam = segs[chosen[-1]]
+        segs[chosen[-1]] = (t0, max(t0 + bucket_ms, t1 - over), cam)
+    return [segs[i] for i in sorted(chosen)], True
+
+
 def _reason(bucket: ScoreBucket, cam_id: str) -> str:
     s = bucket.scores.get(cam_id)
     if s is None:
@@ -191,12 +237,16 @@ def _build_mix(
     offsets: dict[str, int],
     audio_mode: str,
     best_cam: str | None,
+    teaser: bool = False,
 ) -> list[Clip]:
     """Traccia audio secondo la modalità (#2).
 
     - follow_video: un clip per segmento program, dalla cam visibile (segue il video)
     - best_mic: una traccia continua dalla cam col mic migliore
     - ref (default): una traccia continua dalla cam di riferimento
+
+    In un teaser (#30) i segmenti non sono contigui nel tempo sorgente: anche ref e
+    best_mic vanno tagliati per segmento (l'audio continuo non combacerebbe coi salti).
     """
     if audio_mode == "follow_video":
         return [
@@ -211,6 +261,23 @@ def _build_mix(
             for c in program_clips
         ]
     cam = best_cam if (audio_mode == "best_mic" and best_cam) else ref_id
+    if teaser:
+        clips: list[Clip] = []
+        for c in program_clips:
+            t0_ref = c.src_in_ms + offsets.get(c.camera_id, 0)  # cam-time → ref-time
+            src = max(0, t0_ref - offsets.get(cam, 0))  # ref-time → cam scelta
+            dur = c.timeline_out_ms - c.timeline_in_ms
+            clips.append(
+                Clip(
+                    camera_id=cam,
+                    src_in_ms=src,
+                    src_out_ms=src + dur,
+                    timeline_in_ms=c.timeline_in_ms,
+                    timeline_out_ms=c.timeline_out_ms,
+                    meta=None,
+                )
+            )
+        return clips
     src_in = max(0, audio_start - offsets.get(cam, 0))  # ref-time → cam-time
     return [
         Clip(
@@ -232,6 +299,8 @@ def build_timeline(
     locked_clips: list[Clip] | None = None,
     audio_mode: str = "ref",
     best_cam: str | None = None,
+    duration_mode: str = "full",
+    duration_target_ms: int | None = None,
 ) -> Timeline:
     bucket_ms = scores.bucket_ms
     buckets = scores.buckets
@@ -241,12 +310,20 @@ def build_timeline(
     offsets = sync.offsets_ms
     start_idx = _hook_start(buckets, profile, bucket_ms)
 
+    segments = list(_segments(buckets, profile, bucket_ms, start_idx, offsets))
+    # teaser/anteprima per piattaforma (#30): riduci a un sottoinsieme entro il target
+    teaser = False
+    if duration_mode in ("target", "highlight") and duration_target_ms:
+        segments, teaser = _select_teaser(segments, buckets, bucket_ms, duration_target_ms)
+
     program_clips: list[Clip] = []
     ref_clips: dict[str, list[Clip]] = {c.id: [] for c in project.cameras}
     cursor = 0
-    for t0, t1, cam_id in _segments(buckets, profile, bucket_ms, start_idx, offsets):
+    for t0, t1, cam_id in segments:
         src_in = t0 - offsets.get(cam_id, 0)
         reason = _reason(buckets[t0 // bucket_ms], cam_id)
+        if teaser:
+            reason = f"teaser {_segment_score(buckets, bucket_ms, t0, t1):.2f} · {reason}"
         if src_in < 0:
             # la cam scelta non era ancora attiva: fallback ref per questo segmento
             reason = f"cam non attiva a t={t0} ms → ref ({reason})"
@@ -293,7 +370,7 @@ def build_timeline(
     # ref del video, non da 0 (A/V sync). La sorgente dipende da audio_mode (#2).
     audio_start = start_idx * bucket_ms
     mix_clips = _build_mix(
-        program_clips, ref_id, audio_start, cursor, offsets, audio_mode, best_cam
+        program_clips, ref_id, audio_start, cursor, offsets, audio_mode, best_cam, teaser
     )
     tracks.append(Track(id="audio_mix", kind=Kind.audio, role=Role.mix, clips=mix_clips))
     return Timeline(schema_version="1.0", platform=Platform(profile.platform), tracks=tracks)
@@ -331,6 +408,9 @@ def build_timelines(
         if audio_scores.is_file():
             best_cam = json.loads(audio_scores.read_text(encoding="utf-8")).get("best_camera_id")
 
+    # durata/teaser per piattaforma (#30): full | target (target_ms) | highlight
+    durations = getattr(project.settings, "durations", None) or {}
+
     out_dir = project_dir / "timeline"
     out_dir.mkdir(parents=True, exist_ok=True)
     media_paths = {c.id: c.path for c in project.cameras}
@@ -339,6 +419,9 @@ def build_timelines(
         # preserva i clip che l'utente ha bloccato nella timeline precedente (PLAN §12),
         # a meno di un reset esplicito (#25)
         locked = [] if reset else _locked_program_clips(out_dir / f"edit_{name}.json")
+        dur = durations.get(name)
+        d_mode = str(dur.mode) if dur and dur.mode else "full"  # Mode (StrEnum) o str
+        d_target = dur.target_ms if dur else None
         timeline = build_timeline(
             project,
             sync,
@@ -347,6 +430,8 @@ def build_timelines(
             locked_clips=locked,
             audio_mode=mode,
             best_cam=best_cam,
+            duration_mode=d_mode,
+            duration_target_ms=d_target,
         )
         atomic_write_json(
             out_dir / f"edit_{name}.json",

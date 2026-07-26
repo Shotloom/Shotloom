@@ -11,7 +11,6 @@ via filtro subtitles, con safe area per formato). Più la caption stub (Fase 8: 
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -59,6 +58,74 @@ def _subtitle_source(project_dir: Path) -> Path | None:
         if cand.is_file():
             return cand
     return None
+
+
+def _srt_ms(ts: str) -> int:
+    h, m, rest = ts.strip().split(":")
+    s, milli = rest.split(",")
+    return ((int(h) * 60 + int(m)) * 60 + int(s)) * 1000 + int(milli)
+
+
+def _srt_ts(ms: int) -> str:
+    ms = max(0, ms)
+    h, rem = divmod(ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, milli = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{milli:03d}"
+
+
+def _parse_srt(text: str) -> list[tuple[int, int, str]]:
+    """Blocchi SRT → (start_ms, end_ms, testo). Tollerante a numerazione/spazi."""
+    blocks: list[tuple[int, int, str]] = []
+    for raw in text.strip().split("\n\n"):
+        lines = raw.splitlines()
+        ti = next((i for i, ln in enumerate(lines) if "-->" in ln), None)
+        if ti is None:
+            continue
+        a, b = lines[ti].split("-->")
+        body = "\n".join(lines[ti + 1 :]).strip()
+        if body:
+            blocks.append((_srt_ms(a), _srt_ms(b), body))
+    return blocks
+
+
+def _remap_srt(text: str, ref_clips: list[tuple[int, int, int, int]]) -> str:
+    """Riallinea un SRT (tempo sorgente ref) alla timeline montata (#30).
+
+    `ref_clips`: (src_in, src_out, tl_in, tl_out) della traccia ref. Ogni sottotitolo
+    è proiettato sulle finestre tenute; fuori da esse sparisce (teaser), a cavallo di
+    più finestre viene emesso una volta per finestra. Tempi compattati come la timeline.
+    """
+    out: list[tuple[int, int, str]] = []
+    for s, e, body in _parse_srt(text):
+        for si, so, ti, _to in ref_clips:
+            os_, oe = max(s, si), min(e, so)
+            if os_ < oe:
+                out.append((ti + (os_ - si), ti + (oe - si), body))
+    out.sort()
+    blocks = [
+        f"{i}\n{_srt_ts(a)} --> {_srt_ts(b)}\n{body}" for i, (a, b, body) in enumerate(out, 1)
+    ]
+    return "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+def _prepare_srt(sub_src: Path, timeline: Timeline, ref_id: str) -> str:
+    """Testo SRT pronto per l'export: riallineato alla timeline se c'è la traccia ref."""
+    text = sub_src.read_text(encoding="utf-8")
+    ref_track = next(
+        (
+            t
+            for t in timeline.tracks
+            if t.role == Role.camera_reference and t.camera_id == ref_id and t.clips
+        ),
+        None,
+    )
+    if ref_track is None:
+        return text
+    clips = sorted(
+        (c.src_in_ms, c.src_out_ms, c.timeline_in_ms, c.timeline_out_ms) for c in ref_track.clips
+    )
+    return _remap_srt(text, clips)
 
 
 def _has_encoder(name: str) -> bool:
@@ -164,9 +231,11 @@ def export_project(
     vmap = "[vout]"
     ff_cwd: str | None = None
     if mode == "burn" and sub_src is not None:
-        # copia l'SRT accanto all'MP4 e brucialo: filename nudo + cwd=exports così il
-        # filtergraph non deve gestire l'escaping del path (Windows in primis)
-        shutil.copy2(sub_src, exports / f"{platform}.srt")
+        # scrivi l'SRT (riallineato alla timeline, #30) accanto all'MP4 e brucialo:
+        # filename nudo + cwd=exports così il filtergraph non gestisce l'escaping del path
+        (exports / f"{platform}.srt").write_text(
+            _prepare_srt(sub_src, timeline, ref_id), encoding="utf-8"
+        )
         parts.append(
             f"[vout]subtitles=filename='{platform}.srt':"
             f"force_style='{_subtitle_style(profile)}'[vsub]"
@@ -192,7 +261,9 @@ def export_project(
     run_ffmpeg([*args, str(out)], cwd=ff_cwd)
 
     if mode == "sidecar" and sub_src is not None:
-        shutil.copy2(sub_src, exports / f"{platform}.srt")
+        (exports / f"{platform}.srt").write_text(
+            _prepare_srt(sub_src, timeline, ref_id), encoding="utf-8"
+        )
     # non sovrascrivere una caption vera già generata (Fase 8: shotloom edit caption)
     caption_path = exports / f"{platform}.caption.txt"
     if not caption_path.is_file():

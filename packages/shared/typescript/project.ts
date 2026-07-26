@@ -50,4 +50,20 @@ export interface ProjectSettings {
    * Lingua dei sottotitoli; se diversa dal parlato si traduce in locale. null/uguale = lingua del parlato.
    */
   subtitle_language?: string | null;
+  /**
+   * Durata del montaggio per piattaforma (#30): teaser/anteprima corta configurabile.
+   */
+  durations?: {
+    [k: string]: PlatformDuration;
+  };
+}
+export interface PlatformDuration {
+  /**
+   * full = tutto il girato; target = entro target_ms; highlight = momenti migliori entro target_ms.
+   */
+  mode?: "full" | "target" | "highlight";
+  /**
+   * Durata bersaglio in ms per target/highlight (es. 60000).
+   */
+  target_ms?: number | null;
 }

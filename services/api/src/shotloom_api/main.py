@@ -32,6 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from shotloom_media.ingest import ingest
 from shotloom_types.io import atomic_write_json, load_project
+from shotloom_types.project import Durations
 from shotloom_types.timeline import Timeline
 
 from .jobs import JobManager, read_job
@@ -88,6 +89,11 @@ class ExportRequest(BaseModel):
     platform: str
     hw: bool = False
     subtitles_mode: str | None = None  # off / sidecar / burn (#3)
+
+
+class SettingsPatch(BaseModel):
+    # durata/teaser per piattaforma (#30): {"tiktok": {"mode": "target", "target_ms": 60000}}
+    durations: dict[str, Durations] | None = None
 
 
 @asynccontextmanager
@@ -238,6 +244,19 @@ def export_ep(project_id: str, body: ExportRequest) -> dict[str, Any]:
         params["subtitles_mode"] = body.subtitles_mode
     job = manager.create(project_dir, project_id, "export", params)
     return job.model_dump(mode="json")
+
+
+@app.patch("/v1/projects/{project_id}/settings", dependencies=[Depends(require_token)])
+def patch_settings(project_id: str, body: SettingsPatch) -> dict[str, Any]:
+    """Aggiorna i settings del progetto (per ora: durata/teaser per piattaforma, #30)."""
+    project_dir = _project_dir(project_id)
+    project = load_project(project_dir)
+    if body.durations is not None:
+        project.settings.durations = body.durations
+    atomic_write_json(
+        project_dir / "project.json", project.model_dump(mode="json", exclude_none=True)
+    )
+    return {"status": "ok", "settings": project.settings.model_dump(mode="json", exclude_none=True)}
 
 
 @app.api_route(

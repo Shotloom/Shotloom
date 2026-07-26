@@ -268,3 +268,49 @@ def test_build_timelines_writes_files(tmp_path: Path) -> None:
     otio_tl = otio.adapters.read_from_file(str(tmp_path / "timeline" / "edit_youtube.otio"))
     assert len(otio_tl.tracks) == 1
     assert len(otio_tl.tracks[0]) == 2
+
+
+# --- teaser / durata per piattaforma (#30) ------------------------------------
+
+
+def test_teaser_reduces_to_target() -> None:
+    scores = _scores((["cam_a"] * 3 + ["cam_b"] * 3) * 4)  # 24s → 8 segmenti da 3s
+    full = _program(build_timeline(_project(), _sync(), scores, YOUTUBE))
+    assert full.clips[-1].timeline_out_ms == 24000  # type: ignore[union-attr]
+
+    tl = build_timeline(
+        _project(), _sync(), scores, YOUTUBE, duration_mode="target", duration_target_ms=8000
+    )
+    prog = _program(tl)
+    assert (
+        prog.clips[-1].timeline_out_ms == 8000
+    )  # rifilato esattamente al target  # type: ignore[union-attr]
+    assert prog.clips[0].timeline_in_ms == 0  # apre con l'hook  # type: ignore[union-attr]
+    assert all("teaser" in (c.meta.reason or "") for c in prog.clips if c.meta)  # type: ignore[union-attr]
+    # audio per-segmento nel teaser (ref): tanti clip quanti i segmenti del programma
+    mix = next(t for t in tl.tracks if t.role == Role.mix).clips
+    assert len(mix) == len(prog.clips)  # type: ignore[union-attr]
+
+
+def test_teaser_noop_when_already_shorter() -> None:
+    scores = _scores((["cam_a"] * 3 + ["cam_b"] * 3) * 4)  # 24s
+    tl = build_timeline(
+        _project(), _sync(), scores, YOUTUBE, duration_mode="target", duration_target_ms=60000
+    )
+    prog = _program(tl)
+    assert (
+        prog.clips[-1].timeline_out_ms == 24000
+    )  # già più corto → invariato  # type: ignore[union-attr]
+    mix = next(t for t in tl.tracks if t.role == Role.mix).clips
+    assert len(mix) == 1  # non-teaser: audio continuo (ref)
+
+
+def test_teaser_full_mode_is_noop() -> None:
+    scores = _scores((["cam_a"] * 3 + ["cam_b"] * 3) * 4)
+    tl = build_timeline(
+        _project(), _sync(), scores, YOUTUBE, duration_mode="full", duration_target_ms=5000
+    )
+    prog = _program(tl)
+    assert (
+        prog.clips[-1].timeline_out_ms == 24000
+    )  # full ignora il target  # type: ignore[union-attr]

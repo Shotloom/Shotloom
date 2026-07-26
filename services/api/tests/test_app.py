@@ -55,9 +55,7 @@ def test_capabilities(client: TestClient) -> None:
     assert caps["vlm"] == caps["caption"]  # entrambi guidati dall'extra llama-cpp-python
 
 
-def test_list_projects(
-    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_list_projects(client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#12: GET /v1/projects elenca i progetti su disco per il picker UI."""
     monkeypatch.setenv("SHOTLOOM_PROJECTS_DIR", str(tmp_path))
     from shotloom_media.ingest import create_project
@@ -340,3 +338,23 @@ def test_subprocess_redirects_stderr_to_log(tmp_path: Path) -> None:
     job_id = asyncio.run(run())
     assert (proj / "jobs" / f"{job_id}.log").is_file()  # stderr su file (#10), non PIPE
     assert read_job(proj / "jobs" / f"{job_id}.json").status == Status.failed
+
+
+def test_patch_settings_durations(client: TestClient, tmp_path: Path) -> None:
+    """#30: durata/teaser per piattaforma, persistita nei settings del progetto."""
+    import json
+
+    project_id = _register(client, tmp_path / "proj")
+    resp = client.patch(
+        f"/v1/projects/{project_id}/settings",
+        json={"durations": {"tiktok": {"mode": "target", "target_ms": 60000}}},
+        headers=AUTH,
+    )
+    assert resp.status_code == 200, resp.text
+    settings = resp.json()["settings"]
+    assert settings["durations"]["tiktok"] == {"mode": "target", "target_ms": 60000}
+
+    data = json.loads((tmp_path / "proj" / "project.json").read_text(encoding="utf-8"))
+    assert data["settings"]["durations"]["tiktok"]["target_ms"] == 60000
+    resp2 = client.get(f"/v1/projects/{project_id}", headers=AUTH)
+    assert resp2.json()["project"]["settings"]["durations"]["tiktok"]["mode"] == "target"

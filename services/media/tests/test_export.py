@@ -8,7 +8,12 @@ from pathlib import Path
 
 import pytest
 from shotloom_edit.profiles import PROFILES
-from shotloom_media.export import _subtitle_source, _subtitle_style, export_project
+from shotloom_media.export import (
+    _remap_srt,
+    _subtitle_source,
+    _subtitle_style,
+    export_project,
+)
 from shotloom_media.probe import probe
 
 
@@ -421,3 +426,18 @@ def test_subtitle_source_prefers_translated(tmp_path: Path) -> None:
 def test_subtitle_style_safe_area_per_format() -> None:
     assert "MarginV=120" in _subtitle_style(PROFILES["tiktok"])  # verticale: piu' alto
     assert "MarginV=40" in _subtitle_style(PROFILES["youtube"])
+
+
+def test_remap_srt_drops_and_shifts() -> None:
+    """#30: sottotitoli fuori dalle finestre tenute spariscono, il resto è compattato."""
+    # ref: [2000,5000)->tl[0,3000)  e  [8000,10000)->tl[3000,5000) (buco 5-8s escluso)
+    ref = [(2000, 5000, 0, 3000), (8000, 10000, 3000, 5000)]
+    srt = (
+        "1\n00:00:00,000 --> 00:00:01,000\nfuori\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\ndentro1\n\n"
+        "3\n00:00:08,500 --> 00:00:09,500\ndentro2\n"
+    )
+    out = _remap_srt(srt, ref)
+    assert "fuori" not in out
+    assert "00:00:01,000 --> 00:00:02,000\ndentro1" in out
+    assert "00:00:03,500 --> 00:00:04,500\ndentro2" in out
