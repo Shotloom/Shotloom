@@ -217,6 +217,38 @@ def test_build_timelines_preserves_locked_across_rebuild(tmp_path: Path) -> None
     assert not (reset_first.meta and reset_first.meta.user_locked)
 
 
+def test_audio_mode_ref_default() -> None:
+    tl = build_timeline(_project(), _sync(), _scores(["cam_a"] * 5), YOUTUBE)
+    mix = next(t for t in tl.tracks if t.role == Role.mix).clips
+    assert len(mix) == 1 and mix[0].camera_id == "cam_a"
+
+
+def test_audio_mode_best_mic() -> None:
+    # best_cam=cam_b (offset -412): src ref-time 0 -> cam-time 0 - (-412) = 412
+    tl = build_timeline(
+        _project(),
+        _sync(),
+        _scores(["cam_a"] * 5),
+        YOUTUBE,
+        audio_mode="best_mic",
+        best_cam="cam_b",
+    )
+    mix = next(t for t in tl.tracks if t.role == Role.mix).clips
+    assert len(mix) == 1
+    assert mix[0].camera_id == "cam_b"
+    assert mix[0].src_in_ms == 412
+
+
+def test_audio_mode_follow_video() -> None:
+    scores = _scores(["cam_b"] * 5 + ["cam_a"] * 5)
+    tl = build_timeline(_project(), _sync(), scores, YOUTUBE, audio_mode="follow_video")
+    prog = _program(tl).clips  # type: ignore[union-attr]
+    mix = next(t for t in tl.tracks if t.role == Role.mix).clips
+    assert len(mix) == len(prog)
+    assert [c.camera_id for c in mix] == [c.camera_id for c in prog]
+    assert all(m.src_in_ms == p.src_in_ms for m, p in zip(mix, prog, strict=True))
+
+
 def test_build_timelines_writes_files(tmp_path: Path) -> None:
     (tmp_path / "analysis").mkdir()
     (tmp_path / "project.json").write_text(_project().model_dump_json(), encoding="utf-8")

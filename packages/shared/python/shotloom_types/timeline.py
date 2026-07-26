@@ -46,7 +46,7 @@ class Clip(BaseModel):
     src_out_ms: conint(ge=0)
     timeline_in_ms: conint(ge=0)
     timeline_out_ms: conint(ge=0)
-    meta: Meta | None = Field(None, title='ClipMeta')
+    meta: Meta | None = Field(default=None, title='ClipMeta')
 
 
 class Track(BaseModel):

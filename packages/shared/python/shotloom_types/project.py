@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
+from enum import Enum, StrEnum
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -31,12 +31,24 @@ class TargetPlatform(StrEnum):
     facebook = 'facebook'
 
 
+class AudioMode(Enum):
+    ref = 'ref'
+    best_mic = 'best_mic'
+    follow_video = 'follow_video'
+    NoneType_None = None
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
     language: str
     target_platforms: list[TargetPlatform] = Field(..., min_length=1)
+    audio_mode: AudioMode | None = Field(
+        default=None,
+        description='Sorgente audio del montaggio: cam ref (default), mic migliore, o segue il video.',
+    )
+    audio_camera_id: str | None = None
 
 
 class Project(BaseModel):

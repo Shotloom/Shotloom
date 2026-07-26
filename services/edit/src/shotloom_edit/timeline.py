@@ -183,12 +183,55 @@ def _locked_program_clips(path: Path) -> list[Clip]:
     return [c for c in program.clips if c.meta and c.meta.user_locked]
 
 
+def _build_mix(
+    program_clips: list[Clip],
+    ref_id: str,
+    audio_start: int,
+    cursor: int,
+    offsets: dict[str, int],
+    audio_mode: str,
+    best_cam: str | None,
+) -> list[Clip]:
+    """Traccia audio secondo la modalità (#2).
+
+    - follow_video: un clip per segmento program, dalla cam visibile (segue il video)
+    - best_mic: una traccia continua dalla cam col mic migliore
+    - ref (default): una traccia continua dalla cam di riferimento
+    """
+    if audio_mode == "follow_video":
+        return [
+            Clip(
+                camera_id=c.camera_id,
+                src_in_ms=c.src_in_ms,
+                src_out_ms=c.src_out_ms,
+                timeline_in_ms=c.timeline_in_ms,
+                timeline_out_ms=c.timeline_out_ms,
+                meta=None,
+            )
+            for c in program_clips
+        ]
+    cam = best_cam if (audio_mode == "best_mic" and best_cam) else ref_id
+    src_in = max(0, audio_start - offsets.get(cam, 0))  # ref-time → cam-time
+    return [
+        Clip(
+            camera_id=cam,
+            src_in_ms=src_in,
+            src_out_ms=src_in + cursor,
+            timeline_in_ms=0,
+            timeline_out_ms=cursor,
+            meta=None,
+        )
+    ]
+
+
 def build_timeline(
     project: Project,
     sync: SyncResult,
     scores: ShotScores,
     profile: PlatformProfile,
     locked_clips: list[Clip] | None = None,
+    audio_mode: str = "ref",
+    best_cam: str | None = None,
 ) -> Timeline:
     bucket_ms = scores.bucket_ms
     buckets = scores.buckets
@@ -246,35 +289,27 @@ def build_timeline(
         )
         for cid, clips in ref_clips.items()
     ]
-    # l'audio (cam ref) deve seguire il programma: se l'hook ha saltato l'intro
-    # (start_idx > 0) parte dallo stesso istante ref del video, non da 0 (A/V sync)
+    # audio: se l'hook ha saltato l'intro (start_idx > 0) parte dallo stesso istante
+    # ref del video, non da 0 (A/V sync). La sorgente dipende da audio_mode (#2).
     audio_start = start_idx * bucket_ms
-    tracks.append(
-        Track(
-            id="audio_mix",
-            kind=Kind.audio,
-            role=Role.mix,
-            clips=[
-                Clip(
-                    camera_id=ref_id,
-                    src_in_ms=audio_start,
-                    src_out_ms=audio_start + cursor,
-                    timeline_in_ms=0,
-                    timeline_out_ms=cursor,
-                    meta=None,
-                )
-            ],
-        )
+    mix_clips = _build_mix(
+        program_clips, ref_id, audio_start, cursor, offsets, audio_mode, best_cam
     )
+    tracks.append(Track(id="audio_mix", kind=Kind.audio, role=Role.mix, clips=mix_clips))
     return Timeline(schema_version="1.0", platform=Platform(profile.platform), tracks=tracks)
 
 
 def build_timelines(
-    project_dir: Path | str, platforms: list[str] | None = None, *, reset: bool = False
+    project_dir: Path | str,
+    platforms: list[str] | None = None,
+    *,
+    reset: bool = False,
+    audio_mode: str | None = None,
 ) -> dict[str, Timeline]:
     """Costruisce e scrive timeline/edit_<platform>.json (+ .otio) per ogni piattaforma.
 
     `reset=True`: rigenera da zero ignorando i clip bloccati (#25); default: li preserva.
+    `audio_mode`: override (ref | best_mic | follow_video); se None usa settings (#2).
     """
     project_dir = Path(project_dir)
     project = load_project(project_dir)
@@ -287,6 +322,15 @@ def build_timelines(
     )
     names = platforms or [p.value for p in project.settings.target_platforms]
 
+    # sorgente audio del montaggio (#2): override del chiamante, poi settings, poi ref
+    settings_mode = getattr(project.settings, "audio_mode", None)
+    mode = audio_mode or (settings_mode.value if settings_mode else None) or "ref"
+    best_cam: str | None = None
+    if mode == "best_mic":
+        audio_scores = analysis / "audio_scores.json"
+        if audio_scores.is_file():
+            best_cam = json.loads(audio_scores.read_text(encoding="utf-8")).get("best_camera_id")
+
     out_dir = project_dir / "timeline"
     out_dir.mkdir(parents=True, exist_ok=True)
     media_paths = {c.id: c.path for c in project.cameras}
@@ -295,7 +339,15 @@ def build_timelines(
         # preserva i clip che l'utente ha bloccato nella timeline precedente (PLAN §12),
         # a meno di un reset esplicito (#25)
         locked = [] if reset else _locked_program_clips(out_dir / f"edit_{name}.json")
-        timeline = build_timeline(project, sync, scores, PROFILES[name], locked_clips=locked)
+        timeline = build_timeline(
+            project,
+            sync,
+            scores,
+            PROFILES[name],
+            locked_clips=locked,
+            audio_mode=mode,
+            best_cam=best_cam,
+        )
         atomic_write_json(
             out_dir / f"edit_{name}.json",
             timeline.model_dump(mode="json", exclude_none=True),

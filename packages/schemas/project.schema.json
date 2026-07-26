@@ -41,7 +41,14 @@
           "type": "array",
           "minItems": 1,
           "items": { "type": "string", "enum": ["youtube", "tiktok", "instagram", "facebook"] }
-        }
+        },
+        "audio_mode": {
+          "type": ["string", "null"],
+          "enum": ["ref", "best_mic", "follow_video", null],
+          "default": null,
+          "description": "Sorgente audio del montaggio: cam ref (default), mic migliore, o segue il video."
+        },
+        "audio_camera_id": { "type": ["string", "null"], "default": null }
       },
       "additionalProperties": false
     }

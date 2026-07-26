@@ -291,6 +291,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [busy, setBusy] = useState(false);
   const [platform, setPlatform] = useState("youtube");
   const [asrLang, setAsrLang] = useState("auto"); // lingua parlato per l'ASR (#6)
+  const [audioMode, setAudioMode] = useState("ref"); // sorgente audio del montaggio (#2)
   // layout NLE (#16): pannelli richiudibili + altezza timeline ridimensionabile
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -407,9 +408,11 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     });
   }
 
-  // parametri per tipo job: la lingua parlato all'ASR (#6)
+  // parametri per tipo job: lingua all'ASR (#6), sorgente audio al montaggio (#2)
   function jobParams(type: string): Record<string, string> | undefined {
-    return type === "analyze_asr" ? { language: asrLang } : undefined;
+    if (type === "analyze_asr") return { language: asrLang };
+    if (type === "build_edit") return { audio_mode: audioMode };
+    return undefined;
   }
 
   function runJob(type: string) {
@@ -481,7 +484,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     setBusy(true);
     setJobs((s) => ({ ...s, build_edit: { status: "queued", progress: 0 } }));
     api
-      .startJob(id, "build_edit", { reset: "1" })
+      .startJob(id, "build_edit", { reset: "1", audio_mode: audioMode })
       .then((job) => trackJob("build_edit", job, () => void loadTimeline()))
       .catch(() => setBusy(false));
   }
@@ -718,7 +721,19 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
                 <option value="de">tedesco</option>
               </select>
             </label>
-            <span className="hint">usata dall'ASR (trascrizione)</span>
+            <label>
+              Audio
+              <select
+                value={audioMode}
+                onChange={(e) => setAudioMode(e.target.value)}
+                disabled={busy}
+                title="Sorgente audio del montaggio"
+              >
+                <option value="ref">cam riferimento</option>
+                <option value="best_mic">mic migliore</option>
+                <option value="follow_video">segue il video</option>
+              </select>
+            </label>
           </div>
           <button
             className="pipeline-run"

@@ -54,6 +54,9 @@ def main() -> int:
                 "pydantic_v2.BaseModel",
                 "--target-python-version",
                 "3.12",
+                # emette Field(default=..., ...): il plugin mypy di pydantic riconosce
+                # il default come keyword (con positional tratta il campo come required)
+                "--use-default-kwarg",
             ],
             check=True,
         )

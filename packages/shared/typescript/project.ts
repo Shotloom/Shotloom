@@ -37,4 +37,9 @@ export interface ProjectSettings {
     "youtube" | "tiktok" | "instagram" | "facebook",
     ...("youtube" | "tiktok" | "instagram" | "facebook")[]
   ];
+  /**
+   * Sorgente audio del montaggio: cam ref (default), mic migliore, o segue il video.
+   */
+  audio_mode?: "ref" | "best_mic" | "follow_video" | null;
+  audio_camera_id?: string | null;
 }

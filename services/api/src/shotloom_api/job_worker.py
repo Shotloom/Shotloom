@@ -59,6 +59,7 @@ def _build_edit(project_dir: Path, params: dict[str, str]) -> None:
         project_dir,
         platforms.split(",") if platforms else None,
         reset=params.get("reset") == "1",
+        audio_mode=params.get("audio_mode"),
     )
 
 
@@ -69,6 +70,13 @@ def _export(project_dir: Path, params: dict[str, str]) -> None:
 def _ingest(project_dir: Path, params: dict[str, str]) -> None:
     files: list[Path | str] = [Path(f) for f in params["files"].split("|") if f]
     ingest(project_dir, files)
+
+
+def _scores(project_dir: Path, params: dict[str, str]) -> None:
+    from shotloom_analysis.audio_quality import analyze_audio_quality
+
+    score_project(project_dir)
+    analyze_audio_quality(project_dir)  # per la modalità best_mic (#2)
 
 
 def _vlm(project_dir: Path, params: dict[str, str]) -> None:
@@ -99,7 +107,7 @@ JOB_FUNCS: dict[str, JobFunc] = {
     "ingest": _ingest,
     "analyze_sync": lambda d, _p: sync_project(d),
     "analyze_asr": _asr,
-    "analyze_scores": lambda d, _p: score_project(d),
+    "analyze_scores": _scores,
     "analyze_vlm": _vlm,
     "build_edit": _build_edit,
     "caption": _caption,
@@ -164,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--margin", default=None)
     parser.add_argument("--max_candidates", default=None)
     parser.add_argument("--reset", default=None)
+    parser.add_argument("--audio_mode", default=None)
     args = parser.parse_args(argv)
     params = {
         k: v
@@ -177,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
             "margin": args.margin,
             "max_candidates": args.max_candidates,
             "reset": args.reset,
+            "audio_mode": args.audio_mode,
         }.items()
         if v is not None
     }
