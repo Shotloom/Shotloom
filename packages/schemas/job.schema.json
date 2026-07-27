@@ -16,6 +16,7 @@
         "analyze_scores",
         "analyze_vlm",
         "build_edit",
+        "subtitles",
         "caption",
         "export"
       ]

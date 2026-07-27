@@ -16,6 +16,7 @@ class Type(StrEnum):
     analyze_scores = 'analyze_scores'
     analyze_vlm = 'analyze_vlm'
     build_edit = 'build_edit'
+    subtitles = 'subtitles'
     caption = 'caption'
     export = 'export'
 

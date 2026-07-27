@@ -155,27 +155,43 @@ function retime(clips: Clip[]): Clip[] {
 
 // deriva la traccia audio dalla program: ref-audio contigua dove il ref-time e'
 // contiguo, con un taglio dove un ripple ha rimosso contenuto (#23) -> l'audio segue gli edit
-function rebuildMix(program: Clip[], offsets: Record<string, number>, refId: string): Clip[] {
+function rebuildMix(
+  program: Clip[],
+  offsets: Record<string, number>,
+  audioCam: string,
+  audioMode: string,
+): Clip[] {
+  // follow_video (#2): l'audio segue la cam visibile, un segmento per clip
+  if (audioMode === "follow_video") {
+    return program.map((c) => ({
+      camera_id: c.camera_id,
+      src_in_ms: c.src_in_ms,
+      src_out_ms: c.src_out_ms,
+      timeline_in_ms: c.timeline_in_ms,
+      timeline_out_ms: c.timeline_out_ms,
+    }));
+  }
+  // ref / best_mic: traccia continua da audioCam, tagliata dove un ripple ha rimosso
+  // contenuto (mirror del _build_mix server, che rispetta la modalità audio #2/#23)
   const mix: Clip[] = [];
-  let lastRefOut = -1;
+  const audioOff = offsets[audioCam] ?? 0;
   for (const c of program) {
-    const off = offsets[c.camera_id] ?? 0;
-    const rin = Math.max(0, c.src_in_ms + off); // istante ref del contenuto
+    const tRef = c.src_in_ms + (offsets[c.camera_id] ?? 0); // cam-time → ref-time
+    const src = Math.max(0, tRef - audioOff); // ref-time → cam audio scelta
     const dur = c.src_out_ms - c.src_in_ms;
     const prev = mix[mix.length - 1];
-    if (prev && lastRefOut === rin && prev.timeline_out_ms === c.timeline_in_ms) {
+    if (prev && prev.src_out_ms === src && prev.timeline_out_ms === c.timeline_in_ms) {
       prev.src_out_ms += dur;
       prev.timeline_out_ms = c.timeline_out_ms;
     } else {
       mix.push({
-        camera_id: refId,
-        src_in_ms: rin,
-        src_out_ms: rin + dur,
+        camera_id: audioCam,
+        src_in_ms: src,
+        src_out_ms: src + dur,
         timeline_in_ms: c.timeline_in_ms,
         timeline_out_ms: c.timeline_out_ms,
       });
     }
-    lastRefOut = rin + dur;
   }
   return mix;
 }
@@ -677,7 +693,10 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       const newClips = retime(transform([...program.clips]));
       const refId =
         project?.cameras.find((c) => c.role === "ref")?.id ?? project?.cameras[0]?.id ?? "";
-      const mixClips = rebuildMix(newClips, syncRef.current ?? {}, refId);
+      // cam audio corrente: quella scelta dal server (ref o mic migliore, #2); per
+      // follow_video rebuildMix usa la cam visibile per clip
+      const audioCam = tl.tracks.find((t) => t.role === "mix")?.clips[0]?.camera_id ?? refId;
+      const mixClips = rebuildMix(newClips, syncRef.current ?? {}, audioCam, audioMode);
       return {
         ...tl,
         tracks: tl.tracks.map((t) => {
@@ -714,6 +733,24 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     const i = selected;
     applyProgramEdit((clips) => clips.filter((_, j) => j !== i));
     setSelected(null);
+  }
+
+  // trim: accorcia la clip selezionata al playhead (bordo in o out) e richiude il buco
+  function trimToPlayhead(edge: "in" | "out") {
+    if (selected === null) return;
+    const i = selected;
+    applyProgramEdit((clips) => {
+      const c = clips[i];
+      if (!c || playheadMs <= c.timeline_in_ms || playheadMs >= c.timeline_out_ms) return clips;
+      const off = playheadMs - c.timeline_in_ms; // offset nel sorgente
+      return clips.map((x, j) =>
+        j !== i
+          ? x
+          : edge === "out"
+            ? { ...x, src_out_ms: x.src_in_ms + off }
+            : { ...x, src_in_ms: x.src_in_ms + off },
+      );
+    });
   }
 
   // swap cam rispettando gli offset di sync: t_cam = t_ref - offset
@@ -961,6 +998,20 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
         <div className="timeline-actions">
           <button onClick={splitAtPlayhead} disabled={!program} title="Dividi la clip al playhead">
             ✂ Dividi
+          </button>
+          <button
+            onClick={() => trimToPlayhead("in")}
+            disabled={selected === null}
+            title="Taglia l'inizio della clip selezionata al playhead"
+          >
+            ⇥ Trim inizio
+          </button>
+          <button
+            onClick={() => trimToPlayhead("out")}
+            disabled={selected === null}
+            title="Taglia la fine della clip selezionata al playhead"
+          >
+            ⇤ Trim fine
           </button>
           <button
             onClick={rippleDelete}

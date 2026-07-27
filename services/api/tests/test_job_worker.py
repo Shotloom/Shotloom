@@ -65,3 +65,10 @@ def test_no_heartbeat_leak_on_fast_job(tmp_path: Path, monkeypatch: pytest.Monke
     assert Job.model_validate(json.loads(job_path.read_text(encoding="utf-8"))).status == (
         Status.succeeded
     )
+
+
+def test_every_job_type_has_worker_and_is_in_schema() -> None:
+    # regressione #3: il tipo "subtitles" mancava dall'enum Job.type (job fuori schema)
+    assert Type("subtitles") == Type.subtitles
+    for t in Type:
+        assert t.value in job_worker.JOB_FUNCS, f"job type senza worker: {t.value}"
