@@ -51,8 +51,10 @@ VLM e caption richiedono i GGUF e la libreria `llama-cpp-python`.
 **Scarica i modelli** (una volta, restano nel volume `models`):
 
 ```bash
-docker compose -f deploy/compose.yml run --rm api shotloom models pull --tier baseline
+docker compose -f deploy/compose.yml run --rm api \
+  uv run --no-sync --package shotloom-cli shotloom models pull --tier baseline
 #   --tier quality  per il caption 72B (serve GPU o ~128 GB RAM)
+# NB: `shotloom` non è sul PATH nudo nell'immagine (venv in /app/.venv) → serve `uv run`.
 ```
 
 **Abilita la libreria nell'immagine** (così non sparisce al `--build`/recreate):
