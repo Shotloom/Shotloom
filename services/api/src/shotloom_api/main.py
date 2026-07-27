@@ -32,7 +32,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from shotloom_media.ingest import ingest
 from shotloom_types.io import atomic_write_json, load_project
-from shotloom_types.project import Branding, Durations, EditRhythm, EditRole
+from shotloom_types.project import (
+    AudioMode,
+    Branding,
+    Durations,
+    EditRhythm,
+    EditRole,
+    SubtitlesMode,
+)
 from shotloom_types.timeline import Timeline
 
 from .jobs import JobManager, read_job
@@ -99,6 +106,12 @@ class SettingsPatch(BaseModel):
     branding: dict[str, Branding] | None = None
     # ritmo + strategia di montaggio (#4)
     edit_rhythm: EditRhythm | None = None
+    # scelte per-progetto che ora persistono (#6/#2/#3): prima solo React, reload = default.
+    # Applicate solo se presenti nel body (model_fields_set) → un null esplicito è valido.
+    language: str | None = None  # lingua parlato / ASR (#6)
+    audio_mode: str | None = None  # ref / best_mic / follow_video (#2)
+    subtitles_mode: str | None = None  # off / sidecar / burn (#3)
+    subtitle_language: str | None = None  # null = come parlato (#3)
 
 
 class CameraRolesPatch(BaseModel):
@@ -260,7 +273,8 @@ def export_ep(project_id: str, body: ExportRequest) -> dict[str, Any]:
 
 @app.patch("/v1/projects/{project_id}/settings", dependencies=[Depends(require_token)])
 def patch_settings(project_id: str, body: SettingsPatch) -> dict[str, Any]:
-    """Aggiorna i settings del progetto (per ora: durata/teaser per piattaforma, #30)."""
+    """Aggiorna i settings del progetto: durata/teaser (#30), intro/outro (#17),
+    ritmo (#4), e le scelte lingua/audio/sottotitoli (#6/#2/#3) che ora persistono."""
     project_dir = _project_dir(project_id)
     project = load_project(project_dir)
     if body.durations is not None:
@@ -269,6 +283,18 @@ def patch_settings(project_id: str, body: SettingsPatch) -> dict[str, Any]:
         project.settings.branding = body.branding
     if body.edit_rhythm is not None:
         project.settings.edit_rhythm = body.edit_rhythm
+    # applica solo i campi realmente inviati (un null esplicito è un valore valido)
+    sent = body.model_fields_set
+    if "language" in sent and body.language:
+        project.settings.language = body.language
+    if "audio_mode" in sent:
+        project.settings.audio_mode = AudioMode(body.audio_mode) if body.audio_mode else None
+    if "subtitles_mode" in sent:
+        project.settings.subtitles_mode = (
+            SubtitlesMode(body.subtitles_mode) if body.subtitles_mode else None
+        )
+    if "subtitle_language" in sent:
+        project.settings.subtitle_language = body.subtitle_language
     atomic_write_json(
         project_dir / "project.json", project.model_dump(mode="json", exclude_none=True)
     )

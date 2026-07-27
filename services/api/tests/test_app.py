@@ -401,3 +401,37 @@ def test_patch_camera_roles(client: TestClient, tmp_path: Path, cfr_clip: Path) 
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["cameras"][0]["edit_role"] == "speaker_a"
+
+
+def test_patch_settings_persists_mix_and_subtitle_choices(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """#31/6: audio_mode, subtitles_mode, subtitle_language, language ora persistono."""
+    project_id = _register(client, tmp_path / "proj")
+    resp = client.patch(
+        f"/v1/projects/{project_id}/settings",
+        json={
+            "audio_mode": "best_mic",
+            "subtitles_mode": "burn",
+            "subtitle_language": "en",
+            "language": "en",
+        },
+        headers=AUTH,
+    )
+    assert resp.status_code == 200, resp.text
+    s = resp.json()["settings"]
+    assert (s["audio_mode"], s["subtitles_mode"]) == ("best_mic", "burn")
+    assert (s["subtitle_language"], s["language"]) == ("en", "en")
+    # round-trip da disco
+    proj = client.get(f"/v1/projects/{project_id}", headers=AUTH).json()["project"]
+    assert proj["settings"]["audio_mode"] == "best_mic"
+
+    # null esplicito su subtitle_language ("come parlato") e patch parziale non tocca il resto
+    resp2 = client.patch(
+        f"/v1/projects/{project_id}/settings",
+        json={"subtitle_language": None},
+        headers=AUTH,
+    )
+    s2 = resp2.json()["settings"]
+    assert s2.get("subtitle_language") is None  # rimosso (exclude_none)
+    assert s2["audio_mode"] == "best_mic"  # patch parziale: gli altri restano

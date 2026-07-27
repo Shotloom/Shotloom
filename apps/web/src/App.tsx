@@ -340,7 +340,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const videoElRef = useRef<HTMLVideoElement>(null); // elemento <video> (playhead/seek, #7)
   const syncRef = useRef<Record<string, number> | null>(null);
 
-  // carica i settings per-piattaforma salvati quando il progetto cambia (#30, #17, #4)
+  // carica i settings salvati quando il progetto cambia (#30, #17, #4, #6/#2/#3)
   useEffect(() => {
     const s = project?.settings;
     if (s?.durations) setDurations(s.durations as Record<string, { mode: string; target_ms: number | null }>);
@@ -353,10 +353,26 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
         cam_layout: r.cam_layout ?? prev.cam_layout,
       }));
     }
+    // scelte lingua/audio/sottotitoli persistite (#6/#2/#3): ripristina la UI al reload
+    if (s?.language) setAsrLang(s.language);
+    if (s?.audio_mode) setAudioMode(s.audio_mode);
+    if (s?.subtitles_mode) setSubMode(s.subtitles_mode);
+    setSubLang(s?.subtitle_language ?? "source");
     if (project?.cameras) {
       setCamRoles(Object.fromEntries(project.cameras.map((c) => [c.id, c.edit_role ?? ""])));
     }
   }, [project]);
+
+  // scrive una scelta di montaggio (lingua/audio/sottotitoli) nei settings del progetto
+  // (#6/#2/#3): prima era solo React → al reload si perdeva. Persistenza best-effort.
+  function persistSetting(patch: {
+    language?: string;
+    audio_mode?: string | null;
+    subtitles_mode?: string | null;
+    subtitle_language?: string | null;
+  }) {
+    void api.patchSettings(id, patch).catch(() => {});
+  }
 
   const refresh = useCallback(async () => {
     const resp = await api.getProject(id);
@@ -839,7 +855,14 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           <div className="pipeline-settings">
             <label>
               Lingua parlato
-              <select value={asrLang} onChange={(e) => setAsrLang(e.target.value)} disabled={busy}>
+              <select
+                value={asrLang}
+                onChange={(e) => {
+                  setAsrLang(e.target.value);
+                  if (e.target.value !== "auto") persistSetting({ language: e.target.value });
+                }}
+                disabled={busy}
+              >
                 <option value="auto">rileva</option>
                 <option value="it">italiano</option>
                 <option value="en">inglese</option>
@@ -852,7 +875,10 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
               Audio
               <select
                 value={audioMode}
-                onChange={(e) => setAudioMode(e.target.value)}
+                onChange={(e) => {
+                  setAudioMode(e.target.value);
+                  persistSetting({ audio_mode: e.target.value });
+                }}
                 disabled={busy}
                 title="Sorgente audio del montaggio"
               >
@@ -865,7 +891,12 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
               Lingua sottotitoli
               <select
                 value={subLang}
-                onChange={(e) => setSubLang(e.target.value)}
+                onChange={(e) => {
+                  setSubLang(e.target.value);
+                  persistSetting({
+                    subtitle_language: e.target.value === "source" ? null : e.target.value,
+                  });
+                }}
                 disabled={busy}
                 title="Se diversa dal parlato, i sottotitoli vengono tradotti in locale"
               >
@@ -1072,7 +1103,14 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           )}
           <label className="export-opt">
             Sottotitoli
-            <select value={subMode} onChange={(e) => setSubMode(e.target.value)} disabled={busy}>
+            <select
+              value={subMode}
+              onChange={(e) => {
+                setSubMode(e.target.value);
+                persistSetting({ subtitles_mode: e.target.value });
+              }}
+              disabled={busy}
+            >
               <option value="off">nessuno</option>
               <option value="sidecar">.srt a parte</option>
               <option value="burn">stampati nel video</option>

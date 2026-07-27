@@ -76,13 +76,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ platform, subtitles_mode: subtitlesMode, branding }),
     }),
-  // settings: durata/teaser (#30), intro/outro (#17), ritmo/strategia (#4)
+  // settings: durata/teaser (#30), intro/outro (#17), ritmo/strategia (#4),
+  // e le scelte per-progetto lingua/audio/sottotitoli (#6/#2/#3) che ora persistono
   patchSettings: (
     id: string,
     body: {
       durations?: Record<string, { mode: string; target_ms: number | null }>;
       branding?: Record<string, { intro: string | null; outro: string | null }>;
       edit_rhythm?: { preset?: string; strategy?: string; cam_layout?: string };
+      language?: string;
+      audio_mode?: string | null;
+      subtitles_mode?: string | null;
+      subtitle_language?: string | null;
     }
   ) =>
     req<{ status: string }>(`/v1/projects/${id}/settings`, {
