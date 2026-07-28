@@ -357,7 +357,15 @@ def export_project(
     args += ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]
 
     out = out_path or exports / f"{platform}.mp4"
-    run_ffmpeg([*args, str(out)], cwd=ff_cwd)
+    # scrivi su file temporaneo poi rename atomico (#38): evita FileResponse con
+    # Content-Length su un MP4 ancora in scrittura (RuntimeError / Failed to fetch).
+    # `.tmp` PRIMA dell'estensione (youtube.tmp.mp4): ffmpeg deve poter dedurre il
+    # muxer dall'estensione — con `youtube.mp4.tmp` falliva ("Unable to choose format").
+    tmp_out = out.with_name(f"{out.stem}.tmp{out.suffix}")
+    if tmp_out.exists():
+        tmp_out.unlink()
+    run_ffmpeg([*args, str(tmp_out)], cwd=ff_cwd)
+    tmp_out.replace(out)
 
     if mode == "sidecar" and sub_src is not None:
         (exports / f"{platform}.srt").write_text(
