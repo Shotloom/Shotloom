@@ -366,6 +366,9 @@ def _capture(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[str], str | Non
 
     def fake(args: list[str], *, cwd: str | None = None) -> None:
         calls.append((args, cwd))
+        # crea il file di output atteso (ultimo arg): l'export fa un rename atomico
+        # tmp -> finale (#38), che senza il file fallirebbe
+        Path(args[-1]).write_bytes(b"")
 
     monkeypatch.setattr("shotloom_media.export.run_ffmpeg", fake)
     return calls
