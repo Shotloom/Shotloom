@@ -99,6 +99,9 @@ def _normalize_cfr(src: Path, dst: Path, fps: float) -> None:
 
 
 def _make_proxy(src: Path, dst: Path) -> None:
+    # profilo baseline + yuv420p: H.264 decodabile da WebCodecs/mediabunny (l'editor
+    # OpenCut in browser). High profile + B-frames (default libx264) faceva fallire
+    # `videoTrack.canDecode()` → niente anteprima/thumbnail nell'editor.
     run_ffmpeg(
         [
             "-i",
@@ -107,6 +110,10 @@ def _make_proxy(src: Path, dst: Path) -> None:
             f"scale=-2:{PROXY_HEIGHT}",
             "-c:v",
             "libx264",
+            "-profile:v",
+            "baseline",
+            "-pix_fmt",
+            "yuv420p",
             "-preset",
             "veryfast",
             "-crf",
