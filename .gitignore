@@ -46,6 +46,9 @@ Thumbs.db
 *.bin
 models/
 
+# OpenCut classic reference (fetch con scripts/fetch_opencut_reference.*)
+third_party/opencut-classic/
+
 # Test / coverage
 .coverage
 htmlcov/
@@ -56,3 +59,8 @@ htmlcov/
 # Logs
 *.log
 logs/
+
+# apps/studio (fork OpenCut) — output generati/build
+apps/studio/.open-next/
+apps/studio/.wrangler/
+apps/studio/.content-collections/
