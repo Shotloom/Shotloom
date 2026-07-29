@@ -28,7 +28,7 @@ import { cn } from "@/utils/ui";
 import {
 	getShotloomProjectId,
 } from "@/shotloom/bridge";
-import { ShotloomPrimaryBar } from "@/shotloom/ShotloomPrimaryBar";
+import { ShotloomMenuBar } from "@/shotloom/ShotloomMenuBar";
 
 export function EditorHeader() {
 	const shotloomProjectId = getShotloomProjectId();
@@ -40,7 +40,7 @@ export function EditorHeader() {
 				<EditableProjectName />
 			</div>
 			<nav className="flex items-center gap-2">
-				<ShotloomPrimaryBar projectId={shotloomProjectId} />
+				<ShotloomMenuBar projectId={shotloomProjectId} />
 				<FeedbackPopover />
 				{/* Export nativo OpenCut rimosso (#45): l'export vero e' server-side
 				    "Esporta" (ffmpeg, MP4 H.264). Quello client rendeva in webm e non
