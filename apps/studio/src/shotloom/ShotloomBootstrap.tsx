@@ -9,7 +9,7 @@ import { useEditor } from "@/editor/use-editor";
 import {
 	getShotloomProjectId,
 	getShotloomToken,
-	loadShotloomTimelineIntoEditor,
+	loadShotloomPlatformsIntoEditor,
 } from "@/shotloom/bridge";
 import { toast } from "sonner";
 
@@ -25,7 +25,9 @@ export function ShotloomBootstrap() {
 		ran.current = true;
 
 		void (async () => {
-			const r = await loadShotloomTimelineIntoEditor({
+			// crea TUTTE le piattaforme come scene al launch (non una sola): così lo
+			// switch piattaforma mostra il montaggio giusto, non solo il cambio aspect
+			const r = await loadShotloomPlatformsIntoEditor({
 				editor,
 				opencutProjectId: opencutProject.metadata.id,
 			});
