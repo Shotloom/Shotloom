@@ -14,7 +14,6 @@ import { RenameProjectDialog } from "@/project/components/rename-project-dialog"
 import { DeleteProjectDialog } from "@/project/components/delete-project-dialog";
 import { useRouter } from "next/navigation";
 import { FaDiscord } from "react-icons/fa6";
-import { ExportButton } from "./export-button";
 import { FeedbackPopover } from "@/feedback/components/feedback-popover";
 import { ThemeToggle } from "../theme-toggle";
 import { DEFAULT_LOGO_URL } from "@/site/brand";
@@ -43,7 +42,9 @@ export function EditorHeader() {
 			<nav className="flex items-center gap-2">
 				<ShotloomPrimaryBar projectId={shotloomProjectId} />
 				<FeedbackPopover />
-				<ExportButton />
+				{/* Export nativo OpenCut rimosso (#45): l'export vero e' server-side
+				    "Esporta" (ffmpeg, MP4 H.264). Quello client rendeva in webm e non
+				    decodificava il video → confusione + solo-audio. */}
 				<ThemeToggle />
 			</nav>
 		</header>

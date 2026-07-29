@@ -17,6 +17,7 @@ import {
 import type { EditorCore } from "@/core";
 import type { SceneTracks, VideoElement, VideoTrack } from "@/timeline";
 import { generateUUID } from "@/utils/id";
+import { processMediaAssets } from "@/media/processing";
 import { MAIN_TRACK_NAME } from "@/timeline/placement/main-track";
 import { buildDefaultParamValues, getBuiltInElementParams } from "@/params/registry";
 import {
@@ -193,15 +194,14 @@ export async function registerProxyMedia({
 				`proxy/${cam}.mp4`,
 			);
 			const file = new File([blob], `${cam}.mp4`, { type: "video/mp4" });
+			// stesso processing dell'import normale OpenCut → genera thumbnail +
+			// metadata (width/height/durata): senza, il clip in timeline restava
+			// senza anteprima (usa mediaAsset.thumbnailUrl come sfondo, #45)
+			const [processed] = await processMediaAssets({ files: [file] });
+			if (!processed) continue;
 			const asset = await editor.media.addMediaAsset({
 				projectId: opencutProjectId,
-				asset: {
-					name: cam,
-					type: "video",
-					file,
-					url: URL.createObjectURL(file),
-					ephemeral: true,
-				},
+				asset: { ...processed, name: cam },
 			});
 			if (asset) map[cam] = asset.id;
 		} catch (err) {
