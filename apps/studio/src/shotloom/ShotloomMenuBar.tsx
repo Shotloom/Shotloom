@@ -89,6 +89,10 @@ export function ShotloomMenuBar({ projectId }: { projectId: string | null }) {
 		setPlatformState(p);
 		setShotloomPlatform(p);
 		applyCanvas(p);
+		// ogni piattaforma ha un MONTAGGIO diverso (tagli/cadenza/durata dai profili
+		// per-piattaforma): carica la timeline di quella piattaforma, non solo l'aspect.
+		// Se non esiste ancora (manca «Analizza e monta»), reloadTimeline avvisa.
+		if (opencutProject) void reloadTimeline();
 	};
 
 	const reloadTimeline = async () => {
