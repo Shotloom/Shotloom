@@ -26,11 +26,12 @@ import {
 	createShotloomApi,
 	getShotloomPlatform,
 	getShotloomToken,
-	loadShotloomTimelineIntoEditor,
+	loadShotloomPlatformsIntoEditor,
 	runAnalizzaEMonta,
 	saveEditorTimelineToShotloom,
 	setShotloomPlatform,
 	SHOTLOOM_PLATFORMS,
+	switchToPlatformScene,
 	waitJobWs,
 	type ShotloomPlatform,
 } from "@/shotloom/bridge";
@@ -89,15 +90,15 @@ export function ShotloomMenuBar({ projectId }: { projectId: string | null }) {
 		setPlatformState(p);
 		setShotloomPlatform(p);
 		applyCanvas(p);
-		// ogni piattaforma ha un MONTAGGIO diverso (tagli/cadenza/durata dai profili
-		// per-piattaforma): carica la timeline di quella piattaforma, non solo l'aspect.
-		// Se non esiste ancora (manca «Analizza e monta»), reloadTimeline avvisa.
-		if (opencutProject) void reloadTimeline();
+		// ogni piattaforma è una SCENA distinta: passa alla sua (edit preservati per
+		// scena, media condiviso). Se non ancora caricata, «Carica»/«Analizza» le crea.
+		if (opencutProject) void switchToPlatformScene({ editor, platform: p });
 	};
 
-	const reloadTimeline = async () => {
+	// carica TUTTE le piattaforme come scene OpenCut (media condiviso, edit per scena)
+	const loadAll = async () => {
 		if (!opencutProject) return;
-		const r = await loadShotloomTimelineIntoEditor({
+		const r = await loadShotloomPlatformsIntoEditor({
 			editor,
 			opencutProjectId: opencutProject.metadata.id,
 		});
@@ -130,7 +131,7 @@ export function ShotloomMenuBar({ projectId }: { projectId: string | null }) {
 			const job = await api.startJob(projectId!, type, params);
 			await waitJobWs(job.id, getShotloomToken());
 			toast.success(okMsg);
-			if (reload) await reloadTimeline();
+			if (reload) await loadAll();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
@@ -144,7 +145,7 @@ export function ShotloomMenuBar({ projectId }: { projectId: string | null }) {
 		try {
 			await runAnalizzaEMonta(createShotloomApi(), projectId!, getShotloomToken());
 			toast.success("Analizza e monta completato");
-			await reloadTimeline();
+			await loadAll();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
@@ -156,7 +157,7 @@ export function ShotloomMenuBar({ projectId }: { projectId: string | null }) {
 		if (!opencutProject) return;
 		setBusy(true);
 		try {
-			const r = await loadShotloomTimelineIntoEditor({
+			const r = await loadShotloomPlatformsIntoEditor({
 				editor,
 				opencutProjectId: opencutProject.metadata.id,
 			});

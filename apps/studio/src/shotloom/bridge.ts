@@ -22,5 +22,7 @@ export {
 
 export {
 	loadShotloomTimelineIntoEditor,
+	loadShotloomPlatformsIntoEditor,
+	switchToPlatformScene,
 	saveEditorTimelineToShotloom,
 } from "./opencut-apply";

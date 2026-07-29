@@ -11,6 +11,7 @@ import {
 	getShotloomProjectId,
 	getShotloomToken,
 	sceneToShotloomTimeline,
+	SHOTLOOM_PLATFORMS,
 	shotloomTimelineToScene,
 	type ShotloomTimeline,
 } from "@shotloom/bridge";
@@ -186,8 +187,16 @@ export async function registerProxyMedia({
 }): Promise<Record<string, string>> {
 	const api = createShotloomApi();
 	const map: Record<string, string> = {};
+	// dedup: il media è a livello progetto (condiviso tra le scene delle piattaforme).
+	// Senza questo, ogni «Carica»/switch riaggiungeva gli stessi proxy nel bin.
+	const existing = new Map(editor.media.getAssets().map((a) => [a.name, a.id]));
 
 	for (const cam of cameraIds) {
+		const already = existing.get(cam);
+		if (already) {
+			map[cam] = already;
+			continue;
+		}
 		try {
 			const blob = await api.fetchArtifactBlob(
 				shotloomProjectId,
@@ -203,12 +212,109 @@ export async function registerProxyMedia({
 				projectId: opencutProjectId,
 				asset: { ...processed, name: cam },
 			});
-			if (asset) map[cam] = asset.id;
+			if (asset) {
+				map[cam] = asset.id;
+				existing.set(cam, asset.id);
+			}
 		} catch (err) {
 			console.warn(`Shotloom proxy missing for ${cam}`, err);
 		}
 	}
 	return map;
+}
+
+const PLATFORM_SCENE_NAME: Record<ShotloomPlatform, string> = {
+	youtube: "YouTube",
+	tiktok: "TikTok",
+	instagram: "Instagram",
+	facebook: "Facebook",
+};
+
+/** Passa alla scena della piattaforma (edit preservati per scena). false se non caricata. */
+export async function switchToPlatformScene({
+	editor,
+	platform,
+}: {
+	editor: EditorCore;
+	platform: ShotloomPlatform;
+}): Promise<boolean> {
+	const name = PLATFORM_SCENE_NAME[platform];
+	const scene = editor.scenes.getScenes().find((s) => s.name === name);
+	if (!scene) return false;
+	await editor.scenes.switchToScene({ sceneId: scene.id });
+	return true;
+}
+
+/**
+ * Carica OGNI piattaforma come una SCENA OpenCut (#45): media condiviso (registrato
+ * una volta, deduplicato), timeline per-piattaforma in scene distinte → edit manuali
+ * preservati per scena. Attiva la scena della piattaforma corrente.
+ */
+export async function loadShotloomPlatformsIntoEditor({
+	editor,
+	opencutProjectId,
+}: {
+	editor: EditorCore;
+	opencutProjectId: string;
+}): Promise<{ ok: boolean; message: string; loaded: ShotloomPlatform[] }> {
+	const shotloomProjectId = getShotloomProjectId();
+	if (!shotloomProjectId) {
+		return { ok: false, message: "Nessun progetto Shotloom collegato", loaded: [] };
+	}
+	if (!getShotloomToken()) {
+		return { ok: false, message: "Manca token Shotloom", loaded: [] };
+	}
+	const api = createShotloomApi();
+
+	// 1. timeline per piattaforma (salta quelle non ancora generate)
+	const perPlatform: { platform: ShotloomPlatform; tl: ShotloomTimeline }[] = [];
+	for (const { id } of SHOTLOOM_PLATFORMS) {
+		try {
+			perPlatform.push({ platform: id, tl: await api.getTimeline(shotloomProjectId, id) });
+		} catch {
+			/* non generata per questa piattaforma */
+		}
+	}
+	if (perPlatform.length === 0) {
+		return { ok: false, message: "Nessuna timeline: lancia «Analizza e monta»", loaded: [] };
+	}
+
+	// 2. media UNA volta (union camere, dedup) — condiviso tra le scene
+	const cams = [...new Set(perPlatform.flatMap(({ tl }) => camerasFromTimeline(tl)))];
+	const mediaMap = await registerProxyMedia({
+		editor,
+		opencutProjectId,
+		shotloomProjectId,
+		cameraIds: cams,
+	});
+
+	// 3. una scena per piattaforma (riusa la scena "Main" iniziale per la prima)
+	const platformNames = Object.values(PLATFORM_SCENE_NAME);
+	for (let i = 0; i < perPlatform.length; i++) {
+		const { platform, tl } = perPlatform[i];
+		const name = PLATFORM_SCENE_NAME[platform];
+		const scenes = editor.scenes.getScenes();
+		let sceneId = scenes.find((s) => s.name === name)?.id ?? null;
+		if (!sceneId) {
+			const main = scenes.find((s) => s.isMain);
+			if (i === 0 && main && !scenes.some((s) => platformNames.includes(s.name))) {
+				await editor.scenes.renameScene({ sceneId: main.id, name });
+				sceneId = main.id;
+			} else {
+				sceneId = await editor.scenes.createScene({ name, isMain: false });
+			}
+		}
+		await editor.scenes.switchToScene({ sceneId });
+		const scene = applyMediaIdMap(shotloomTimelineToScene(tl), mediaMap);
+		editor.scenes.updateSceneTracks({ tracks: bridgeSceneToSceneTracks(scene) });
+	}
+
+	// 4. attiva la scena della piattaforma corrente (o la prima caricata)
+	const current = getShotloomPlatform();
+	const loaded = perPlatform.map((p) => p.platform);
+	await switchToPlatformScene({ editor, platform: loaded.includes(current) ? current : loaded[0] });
+
+	return { ok: true, message: `Caricate ${loaded.length} piattaforme come scene`, loaded };
 }
 
 export async function loadShotloomTimelineIntoEditor({
