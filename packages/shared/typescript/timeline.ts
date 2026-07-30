@@ -37,6 +37,10 @@ export interface Clip {
   src_out_ms: number;
   timeline_in_ms: number;
   timeline_out_ms: number;
+  /**
+   * Testo del sottotitolo (solo clip di tracce subtitle, #3/#45 WYSIWYG); null per clip video/audio.
+   */
+  text?: string | null;
   meta?: ClipMeta;
 }
 export interface ClipMeta {

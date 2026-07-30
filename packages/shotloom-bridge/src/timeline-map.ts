@@ -12,6 +12,7 @@ export type ShotloomClip = {
   src_out_ms: number;
   timeline_in_ms: number;
   timeline_out_ms: number;
+  text?: string | null;
   meta?: {
     ai_generated?: boolean;
     user_locked?: boolean;
@@ -51,6 +52,14 @@ export type BridgeClip = {
   aiGenerated: boolean;
 };
 
+/** Sottotitolo portabile (#45 WYSIWYG): testo + finestra sul tempo timeline. */
+export type BridgeSubtitle = {
+  id: string;
+  startMs: number;
+  durationMs: number;
+  text: string;
+};
+
 export type BridgeScene = {
   platform: ShotloomPlatform;
   fps: number;
@@ -58,6 +67,7 @@ export type BridgeScene = {
   program: BridgeClip[];
   references: { cameraId: string; trackId: string; clips: BridgeClip[] }[];
   audio: BridgeClip[];
+  subtitles: BridgeSubtitle[];
 };
 
 function clipId(prefix: string, cameraId: string, index: number): string {
@@ -109,6 +119,9 @@ export function shotloomTimelineToScene(tl: ShotloomTimeline): BridgeScene {
     (t) => t.role === "camera_reference" && t.kind === "video",
   );
   const audioTracks = tl.tracks.filter((t) => t.kind === "audio" || t.role === "mix");
+  const subtitleTrack = tl.tracks.find(
+    (t) => t.role === "subtitles" || t.kind === "subtitle",
+  );
 
   return {
     platform: tl.platform,
@@ -123,6 +136,14 @@ export function shotloomTimelineToScene(tl: ShotloomTimeline): BridgeScene {
     audio: audioTracks.flatMap((t) =>
       t.clips.map((c, i) => toBridgeClip(c, `aud:${t.id}`, i)),
     ),
+    subtitles: (subtitleTrack?.clips ?? [])
+      .map((c, i) => ({
+        id: `sub:${i}`,
+        startMs: c.timeline_in_ms,
+        durationMs: Math.max(0, c.timeline_out_ms - c.timeline_in_ms),
+        text: (c.text ?? "").trim(),
+      }))
+      .filter((s) => s.text.length > 0),
   };
 }
 
@@ -159,6 +180,24 @@ export function sceneToShotloomTimeline(scene: BridgeScene): ShotloomTimeline {
     });
   }
 
+  if (scene.subtitles.length) {
+    // camera_id vuoto: i sottotitoli non appartengono a una camera (il server, quando
+    // rigenera, li riscrive con la cam ref; camerasFromTimeline salta le tracce subtitle)
+    tracks.push({
+      id: "subtitles",
+      kind: "subtitle",
+      role: "subtitles",
+      clips: scene.subtitles.map((s) => ({
+        camera_id: "",
+        src_in_ms: s.startMs,
+        src_out_ms: s.startMs + s.durationMs,
+        timeline_in_ms: s.startMs,
+        timeline_out_ms: s.startMs + s.durationMs,
+        text: s.text,
+      })),
+    });
+  }
+
   return {
     schema_version: scene.schemaVersion,
     platform: scene.platform,
@@ -187,12 +226,13 @@ export function applyMediaIdMap(
   };
 }
 
-/** Collect unique camera ids from a Shotloom timeline. */
+/** Collect unique camera ids from a Shotloom timeline (subtitle tracks excluded). */
 export function camerasFromTimeline(tl: ShotloomTimeline): string[] {
   const ids = new Set<string>();
   for (const t of tl.tracks) {
+    if (t.kind === "subtitle" || t.role === "subtitles") continue;
     if (t.camera_id) ids.add(t.camera_id);
-    for (const c of t.clips) ids.add(c.camera_id);
+    for (const c of t.clips) if (c.camera_id) ids.add(c.camera_id);
   }
   return [...ids];
 }

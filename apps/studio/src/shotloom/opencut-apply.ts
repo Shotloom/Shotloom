@@ -2,7 +2,12 @@
  * Apply / read BridgeScene on OpenCut EditorCore (MediaTime + SceneTracks).
  */
 
-import type { BridgeClip, BridgeScene, ShotloomPlatform } from "@shotloom/bridge";
+import type {
+	BridgeClip,
+	BridgeScene,
+	BridgeSubtitle,
+	ShotloomPlatform,
+} from "@shotloom/bridge";
 import {
 	applyMediaIdMap,
 	camerasFromTimeline,
@@ -16,7 +21,14 @@ import {
 	type ShotloomTimeline,
 } from "@shotloom/bridge";
 import type { EditorCore } from "@/core";
-import type { SceneTracks, VideoElement, VideoTrack } from "@/timeline";
+import type {
+	OverlayTrack,
+	SceneTracks,
+	TextElement,
+	TextTrack,
+	VideoElement,
+	VideoTrack,
+} from "@/timeline";
 import { generateUUID } from "@/utils/id";
 import { processMediaAssets } from "@/media/processing";
 import { MAIN_TRACK_NAME } from "@/timeline/placement/main-track";
@@ -52,6 +64,90 @@ function mediaTimeToMs(t: MediaTime): number {
 
 function videoParams() {
 	return buildDefaultParamValues(getBuiltInElementParams({ type: "video" }));
+}
+
+function textParams() {
+	return buildDefaultParamValues(getBuiltInElementParams({ type: "text" }));
+}
+
+// Geometria sottotitoli allineata all'export (libass _subtitle_style, spazio-script
+// PlayResY=288 default del filtro subtitles di ffmpeg). Serve a mettere preview e burn
+// nella STESSA fascia, alla STESSA scala (#45).
+const LIBASS_REF = 288;
+const TEXT_LINE_HEIGHT = 1.2; // = DEFAULTS.text.lineHeight OpenCut
+const FONT_SIZE_SCALE_REFERENCE = 90; // = OpenCut: scaledFontSizePx = fontSize * H / 90
+
+/** Manda a capo per parole entro un budget di caratteri: OpenCut spezza SOLO su `\n`,
+ * quindi il wrapping va fatto qui (altrimenti riga unica che sfora il frame). */
+function wrapSubtitle(text: string, maxChars: number): string {
+	const words = text.replace(/\s+/g, " ").trim().split(" ");
+	const lines: string[] = [];
+	let line = "";
+	for (const w of words) {
+		if (line && line.length + 1 + w.length > maxChars) {
+			lines.push(line);
+			line = w;
+		} else {
+			line = line ? `${line} ${w}` : w;
+		}
+	}
+	if (line) lines.push(line);
+	return lines.join("\n");
+}
+
+/**
+ * Sottotitolo Shotloom → TextElement OpenCut: dimensione e posizione derivate dalla
+ * stessa geometria di libass usata in export, a capo adattato al FORMATO (verticale vs
+ * orizzontale). Il blocco ha il fondo a `marginV` dal fondo frame come il burn → preview
+ * e export nella stessa fascia (#45). Preview (canvas) vs libass: visivamente uguale, non
+ * pixel-identico (due renderer diversi).
+ */
+function bridgeSubtitleToTextElement(
+	sub: BridgeSubtitle,
+	canvas: { width: number; height: number },
+): TextElement {
+	const params = textParams();
+	const vertical = canvas.height >= canvas.width;
+	const fontScript = vertical ? 18 : 24; // = _subtitle_style export (unità script 288)
+	const marginScript = vertical ? 120 : 40;
+	// scaledFontSizePx OpenCut = fontSize*H/90; per eguagliare il nominale libass
+	// (fontScript/288 * H) → fontSize = fontScript/288 * 90.
+	const fontSize = (fontScript / LIBASS_REF) * FONT_SIZE_SCALE_REFERENCE;
+	const scaledFontSizePx = (fontSize * canvas.height) / FONT_SIZE_SCALE_REFERENCE;
+	// a capo in base al formato: quanti caratteri stanno nella larghezza utile (~0.5em/glifo)
+	const maxChars = Math.max(
+		8,
+		Math.floor((canvas.width * 0.86) / (scaledFontSizePx * 0.5)),
+	);
+	const content = wrapSubtitle(sub.text, maxChars);
+	const lineCount = content.split("\n").length;
+	// blocco col FONDO a marginScript dal fondo frame (= libass Alignment=2, bottom-center)
+	const marginBottomPx = (marginScript / LIBASS_REF) * canvas.height;
+	const blockHeight = lineCount * scaledFontSizePx * TEXT_LINE_HEIGHT;
+	params.content = content;
+	params.fontSize = fontSize;
+	params.textAlign = "center";
+	// box semi-trasparente dietro il testo (leggibile su ogni sfondo, come il burn export
+	// con BorderStyle=3). paddingX/Y sono scalati da OpenCut per fontSize/15.
+	params["background.enabled"] = true;
+	params["background.color"] = "rgba(0,0,0,0.55)";
+	params["background.paddingX"] = 60;
+	params["background.paddingY"] = 30;
+	params["background.cornerRadius"] = 18;
+	params["transform.positionX"] = 0;
+	// positionY positivo = verso il basso (cy = H/2 + posY)
+	params["transform.positionY"] =
+		canvas.height / 2 - marginBottomPx - blockHeight / 2;
+	return {
+		id: generateUUID(),
+		type: "text",
+		name: sub.text.slice(0, 24) || "Sottotitolo",
+		duration: msToMediaTime(sub.durationMs),
+		startTime: msToMediaTime(sub.startMs),
+		trimStart: ZERO_MEDIA_TIME,
+		trimEnd: ZERO_MEDIA_TIME,
+		params,
+	};
 }
 
 /** Canvas canonico per piattaforma (deve combaciare con quello applicato dalla UI). */
@@ -247,7 +343,7 @@ export function bridgeSceneToSceneTracks(
 		hidden: false,
 	};
 
-	const overlay: VideoTrack[] = scene.references.map((ref) => ({
+	const overlay: OverlayTrack[] = scene.references.map((ref) => ({
 		id: generateUUID(),
 		name: `Ref ${ref.cameraId}`,
 		type: "video" as const,
@@ -255,6 +351,20 @@ export function bridgeSceneToSceneTracks(
 		muted: true,
 		hidden: true,
 	}));
+
+	// sottotitoli come TextTrack visibile (#45 WYSIWYG): il preview mostra ciò che l'export
+	// brucia. Canvas della piattaforma per posizionarli in basso come l'export.
+	if (scene.subtitles.length) {
+		const canvas = ctx?.canvas ?? CANVAS_BY_PLATFORM[scene.platform];
+		const subtitleTrack: TextTrack = {
+			id: generateUUID(),
+			name: "Sottotitoli",
+			type: "text",
+			elements: scene.subtitles.map((s) => bridgeSubtitleToTextElement(s, canvas)),
+			hidden: false,
+		};
+		overlay.push(subtitleTrack);
+	}
 
 	return {
 		overlay,
@@ -288,6 +398,27 @@ export function sceneTracksToBridgeScene(
 			};
 		});
 
+	// roundtrip sottotitoli: le TextTrack tornano in traccia subtitles → export (#45).
+	// Testo/timing editati in OpenCut finiscono nell'esportato.
+	const subtitles: BridgeSubtitle[] = tracks.overlay
+		.filter((t): t is TextTrack => t.type === "text")
+		.flatMap((t) =>
+			t.elements
+				.filter((e): e is TextElement => e.type === "text")
+				.map((e) => ({
+					id: e.id,
+					startMs: mediaTimeToMs(e.startTime),
+					durationMs: mediaTimeToMs(e.duration),
+					// collassa gli a-capo del wrap: il testo salvato resta una riga pulita,
+					// il wrapping si riapplica al caricamento in base al formato
+					text:
+						typeof e.params?.content === "string"
+							? e.params.content.replace(/\s+/g, " ").trim()
+							: "",
+				}))
+				.filter((s) => s.text.trim().length > 0),
+		);
+
 	return {
 		platform,
 		fps,
@@ -295,6 +426,7 @@ export function sceneTracksToBridgeScene(
 		program,
 		references,
 		audio: [],
+		subtitles,
 	};
 }
 

@@ -41,6 +41,11 @@
                 "src_out_ms": { "type": "integer", "minimum": 0 },
                 "timeline_in_ms": { "type": "integer", "minimum": 0 },
                 "timeline_out_ms": { "type": "integer", "minimum": 0 },
+                "text": {
+                  "type": ["string", "null"],
+                  "default": null,
+                  "description": "Testo del sottotitolo (solo clip di tracce subtitle, #3/#45 WYSIWYG); null per clip video/audio."
+                },
                 "meta": {
                   "type": "object",
                   "title": "ClipMeta",

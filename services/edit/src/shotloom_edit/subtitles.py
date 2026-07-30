@@ -14,7 +14,8 @@ import json
 import re
 from pathlib import Path
 
-from shotloom_types.io import load_project
+from shotloom_types.io import atomic_write_json, load_project, ref_camera
+from shotloom_types.timeline import Clip, Kind, Role, Timeline, Track
 from shotloom_types.transcript import Segment, Transcript
 
 from .caption import CaptionModel, default_caption_model
@@ -139,4 +140,114 @@ def build_subtitles(
     out = project_dir / "analysis" / "subtitles.srt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(segments_to_srt(segments), encoding="utf-8")
+    # scrivi i sottotitoli anche NELLA timeline (#45 WYSIWYG): così OpenCut li rende in
+    # anteprima e l'export li brucia dalla stessa fonte → preview == export, editabili.
+    annotate_subtitles(project_dir)
     return out
+
+
+# --- sottotitoli nella timeline (#45 WYSIWYG) -------------------------------------
+# L'SRT è in tempo sorgente (ref); il montaggio taglia/riordina → va rimappato sul
+# tempo timeline, per piattaforma. La traccia risultante (role=subtitles) è la fonte
+# unica: preview (TextTrack OpenCut) ed export (burn) leggono da lì.
+
+
+def _srt_ms(ts: str) -> int:
+    h, m, rest = ts.strip().split(":")
+    s, milli = rest.split(",")
+    return ((int(h) * 60 + int(m)) * 60 + int(s)) * 1000 + int(milli)
+
+
+def parse_srt(text: str) -> list[tuple[int, int, str]]:
+    """Blocchi SRT → (start_ms, end_ms, testo). Tollerante a numerazione/spazi."""
+    blocks: list[tuple[int, int, str]] = []
+    for raw in text.strip().split("\n\n"):
+        lines = raw.splitlines()
+        ti = next((i for i, ln in enumerate(lines) if "-->" in ln), None)
+        if ti is None:
+            continue
+        a, b = lines[ti].split("-->")
+        body = "\n".join(lines[ti + 1 :]).strip()
+        if body:
+            blocks.append((_srt_ms(a), _srt_ms(b), body))
+    return blocks
+
+
+def remap_to_timeline(
+    blocks: list[tuple[int, int, str]], ref_clips: list[tuple[int, int, int, int]]
+) -> list[tuple[int, int, str]]:
+    """Proietta i sottotitoli (tempo ref) sul tempo timeline (#30).
+
+    `ref_clips`: (src_in, src_out, tl_in, tl_out) della traccia ref. Fuori dalle finestre
+    tenute il sottotitolo sparisce (teaser); a cavallo di più finestre viene emesso una
+    volta per finestra, coi tempi compattati come la timeline.
+    """
+    out: list[tuple[int, int, str]] = []
+    for s, e, body in blocks:
+        for si, so, ti, _to in ref_clips:
+            os_, oe = max(s, si), min(e, so)
+            if os_ < oe:
+                out.append((ti + (os_ - si), ti + (oe - si), body))
+    out.sort()
+    return out
+
+
+def annotate_subtitles(project_dir: Path | str, platforms: list[str] | None = None) -> None:
+    """Scrive la traccia `subtitles` (testo rimappato al montaggio) in ogni timeline.
+
+    Idempotente: rimpiazza una traccia sottotitoli esistente. No-op se manca l'SRT.
+    """
+    project_dir = Path(project_dir)
+    project = load_project(project_dir)
+    analysis = project_dir / "analysis"
+    src = next(
+        (analysis / n for n in ("subtitles.srt", "transcript.srt") if (analysis / n).is_file()),
+        None,
+    )
+    if src is None:
+        return
+    blocks = parse_srt(src.read_text(encoding="utf-8"))
+    if not blocks:
+        return
+    ref_id = ref_camera(project).id
+    names = platforms or [p.value for p in project.settings.target_platforms]
+    tl_dir = project_dir / "timeline"
+    for name in names:
+        path = tl_dir / f"edit_{name}.json"
+        if not path.is_file():
+            continue
+        timeline = Timeline.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        ref_track = next(
+            (
+                t
+                for t in timeline.tracks
+                if t.role == Role.camera_reference and t.camera_id == ref_id and t.clips
+            ),
+            None,
+        )
+        if ref_track is not None:
+            ref_clips = sorted(
+                (c.src_in_ms, c.src_out_ms, c.timeline_in_ms, c.timeline_out_ms)
+                for c in ref_track.clips
+            )
+            remapped = remap_to_timeline(blocks, ref_clips)
+        else:
+            remapped = list(blocks)  # nessuna traccia ref: tempi sorgente
+        # sostituisci la traccia sottotitoli (mai duplicare)
+        timeline.tracks = [t for t in timeline.tracks if t.role != Role.subtitles]
+        sub_clips = [
+            Clip(
+                camera_id=ref_id,
+                src_in_ms=ti,
+                src_out_ms=to,
+                timeline_in_ms=ti,
+                timeline_out_ms=to,
+                text=body,
+            )
+            for ti, to, body in remapped
+        ]
+        if sub_clips:
+            timeline.tracks.append(
+                Track(id="subtitles", kind=Kind.subtitle, role=Role.subtitles, clips=sub_clips)
+            )
+        atomic_write_json(path, timeline.model_dump(mode="json", exclude_none=True))

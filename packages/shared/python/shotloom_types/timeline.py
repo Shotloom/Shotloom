@@ -61,6 +61,10 @@ class Clip(BaseModel):
     src_out_ms: conint(ge=0)
     timeline_in_ms: conint(ge=0)
     timeline_out_ms: conint(ge=0)
+    text: str | None = Field(
+        default=None,
+        description='Testo del sottotitolo (solo clip di tracce subtitle, #3/#45 WYSIWYG); null per clip video/audio.',
+    )
     meta: Meta | None = Field(default=None, title='ClipMeta')
 
 

@@ -91,10 +91,14 @@ def _subtitle_style(profile: PlatformProfile) -> str:
     Fontsize/MarginV sono in unita' di script libass, riscalate sul video: valori
     fini si tarano sulla macchina di export; qui bastano default leggibili.
     """
+    # BorderStyle=3 = box opaco dietro il testo (leggibile su ogni sfondo, come il preview
+    # OpenCut col background). OutlineColour &HAABBGGRR: AA=trasparenza (0x66 ≈ 60% opaco),
+    # nero. Outline = padding del box. PrimaryColour bianco.
+    box = "PrimaryColour=&H00FFFFFF,OutlineColour=&H66000000,BorderStyle=3,Shadow=0"
     if profile.aspect == "9:16":
         # verticale: font piu' piccolo, alzato sopra la UI social in basso
-        return "Fontname=Arial,Fontsize=18,Outline=2,Shadow=0,Alignment=2,MarginV=120,BorderStyle=1"
-    return "Fontname=Arial,Fontsize=24,Outline=2,Shadow=1,Alignment=2,MarginV=40,BorderStyle=1"
+        return f"Fontname=Arial,Fontsize=18,{box},Outline=8,Alignment=2,MarginV=120"
+    return f"Fontname=Arial,Fontsize=24,{box},Outline=6,Alignment=2,MarginV=40"
 
 
 def _subtitle_source(project_dir: Path) -> Path | None:
@@ -226,6 +230,19 @@ def _caption_stub(project_name: str, platform: str) -> str:
     )
 
 
+def _srt_from_track(timeline: Timeline) -> str | None:
+    """SRT dai sottotitoli scritti NELLA timeline (#45 WYSIWYG): stessa fonte del preview
+    OpenCut → burn == anteprima. None se non c'è traccia sottotitoli (→ fallback SRT)."""
+    sub = next((t for t in timeline.tracks if t.role == Role.subtitles and t.clips), None)
+    if sub is None:
+        return None
+    blocks = [
+        f"{i}\n{_srt_ts(c.timeline_in_ms)} --> {_srt_ts(c.timeline_out_ms)}\n{c.text}"
+        for i, c in enumerate((c for c in sub.clips if c.text), 1)
+    ]
+    return ("\n\n".join(blocks) + "\n") if blocks else None
+
+
 def export_project(
     project_dir: Path | str,
     platform: str,
@@ -331,15 +348,21 @@ def export_project(
     mode = subtitles_mode or (
         project.settings.subtitles_mode.value if project.settings.subtitles_mode else "sidecar"
     )
-    sub_src = _subtitle_source(project_dir) if mode != "off" else None
+    # fonte sottotitoli: PRIMA la traccia scritta nella timeline (#45 → == preview),
+    # poi in fallback l'SRT grezzo riallineato al montaggio (#30) per timeline vecchie.
+    srt_text: str | None = None
+    if mode != "off":
+        srt_text = _srt_from_track(timeline)
+        if srt_text is None:
+            sub_src = _subtitle_source(project_dir)
+            if sub_src is not None:
+                srt_text = _prepare_srt(sub_src, timeline, ref_id)
     vmap = "[vout]"
     ff_cwd: str | None = None
-    if mode == "burn" and sub_src is not None:
-        # scrivi l'SRT (riallineato alla timeline, #30) accanto all'MP4 e brucialo:
-        # filename nudo + cwd=exports così il filtergraph non gestisce l'escaping del path
-        (exports / f"{platform}.srt").write_text(
-            _prepare_srt(sub_src, timeline, ref_id), encoding="utf-8"
-        )
+    if mode == "burn" and srt_text is not None:
+        # scrivi l'SRT accanto all'MP4 e brucialo: filename nudo + cwd=exports così il
+        # filtergraph non deve gestire l'escaping del path
+        (exports / f"{platform}.srt").write_text(srt_text, encoding="utf-8")
         parts.append(
             f"[vout]subtitles=filename='{platform}.srt':"
             f"force_style='{_subtitle_style(profile)}'[vsub]"
@@ -399,10 +422,8 @@ def export_project(
     run_ffmpeg([*args, str(tmp_out)], cwd=ff_cwd)
     tmp_out.replace(out)
 
-    if mode == "sidecar" and sub_src is not None:
-        (exports / f"{platform}.srt").write_text(
-            _prepare_srt(sub_src, timeline, ref_id), encoding="utf-8"
-        )
+    if mode == "sidecar" and srt_text is not None:
+        (exports / f"{platform}.srt").write_text(srt_text, encoding="utf-8")
     # non sovrascrivere una caption vera già generata (Fase 8: shotloom edit caption)
     caption_path = exports / f"{platform}.caption.txt"
     if not caption_path.is_file():

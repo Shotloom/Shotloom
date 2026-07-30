@@ -16,6 +16,7 @@ export type {
   ShotloomTimeline,
   BridgeClip,
   BridgeScene,
+  BridgeSubtitle,
 } from "./timeline-map";
 export {
   shotloomTimelineToScene,
