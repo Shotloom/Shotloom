@@ -108,8 +108,8 @@ function bridgeSubtitleToTextElement(
 ): TextElement {
 	const params = textParams();
 	const vertical = canvas.height >= canvas.width;
-	const fontScript = vertical ? 18 : 24; // = _subtitle_style export (unità script 288)
-	const marginScript = vertical ? 120 : 40;
+	const fontScript = vertical ? 14 : 24; // = _subtitle_style export (unità script 288)
+	const marginScript = vertical ? 55 : 40; // verticale: lower third, via dal volto
 	// scaledFontSizePx OpenCut = fontSize*H/90; per eguagliare il nominale libass
 	// (fontScript/288 * H) → fontSize = fontScript/288 * 90.
 	const fontSize = (fontScript / LIBASS_REF) * FONT_SIZE_SCALE_REFERENCE;

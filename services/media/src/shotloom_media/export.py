@@ -96,8 +96,8 @@ def _subtitle_style(profile: PlatformProfile) -> str:
     # nero. Outline = padding del box. PrimaryColour bianco.
     box = "PrimaryColour=&H00FFFFFF,OutlineColour=&H66000000,BorderStyle=3,Shadow=0"
     if profile.aspect == "9:16":
-        # verticale: font piu' piccolo, alzato sopra la UI social in basso
-        return f"Fontname=Arial,Fontsize=18,{box},Outline=8,Alignment=2,MarginV=120"
+        # verticale: font piccolo e in BASSO (lower third), via dal volto ma sopra la UI social
+        return f"Fontname=Arial,Fontsize=14,{box},Outline=6,Alignment=2,MarginV=55"
     return f"Fontname=Arial,Fontsize=24,{box},Outline=6,Alignment=2,MarginV=40"
 
 

@@ -429,7 +429,7 @@ def test_subtitle_source_prefers_translated(tmp_path: Path) -> None:
 
 
 def test_subtitle_style_safe_area_per_format() -> None:
-    assert "MarginV=120" in _subtitle_style(PROFILES["tiktok"])  # verticale: piu' alto
+    assert "MarginV=55" in _subtitle_style(PROFILES["tiktok"])  # verticale: lower third
     assert "MarginV=40" in _subtitle_style(PROFILES["youtube"])
 
 
