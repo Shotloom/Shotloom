@@ -41,7 +41,7 @@ Apri **http://127.0.0.1:8765**.
 - Altrimenti incolla il **token di sessione** dai log: `docker compose -f deploy/compose.yml logs api`
   (riga `Token di sessione: …`). Per averlo stabile: imposta `SHOTLOOM_TOKEN=...` fisso.
 
-Poi: **crea/apri un progetto** dalla lista → trascina 2–3 clip → esegui la pipeline → esporta.
+Poi: **crea/apri un progetto** dalla lista (solo **nome**, niente path) → trascina 2–3 clip → esegui la pipeline → esporta.
 
 ## 4. Modelli AI (opzionali: VLM + caption)
 

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,35 @@ from shotloom_media.ingest import create_project
 from shotloom_types.project import Project
 
 PROJECTS_DIR_ENV = "SHOTLOOM_PROJECTS_DIR"
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+
+def slugify_project_name(name: str) -> str:
+    """Nome display → slug filesystem sicuro sotto SHOTLOOM_PROJECTS_DIR (#40)."""
+    norm = unicodedata.normalize("NFKD", name.strip())
+    ascii_ = norm.encode("ascii", "ignore").decode("ascii").lower()
+    slug = _SLUG_RE.sub("-", ascii_).strip("-")
+    return slug or "progetto"
+
+
+def allocate_project_dir(name: str) -> Path:
+    """Cartella unica sotto SHOTLOOM_PROJECTS_DIR (nome → slug, collision-safe)."""
+    root = os.environ.get(PROJECTS_DIR_ENV)
+    if not root:
+        raise ValueError(
+            f"{PROJECTS_DIR_ENV} non impostato: crea un progetto per nome richiede la cartella progetti"
+        )
+    root_path = Path(root)
+    root_path.mkdir(parents=True, exist_ok=True)
+    base = slugify_project_name(name)
+    candidate = root_path / base
+    if not candidate.exists():
+        return candidate
+    for i in range(2, 1000):
+        alt = root_path / f"{base}-{i}"
+        if not alt.exists():
+            return alt
+    raise ValueError(f"troppe cartelle con prefisso {base!r}")
 
 
 def list_projects() -> list[dict[str, Any]]:

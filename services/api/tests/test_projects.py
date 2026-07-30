@@ -51,3 +51,16 @@ def test_registry_without_projects_dir(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SHOTLOOM_PROJECTS_DIR", raising=False)
     with pytest.raises(UnknownProjectError):
         ProjectRegistry().get(str(uuid.uuid4()))
+
+
+def test_slugify_and_allocate_project_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#40: nuovo progetto per nome → cartella sotto SHOTLOOM_PROJECTS_DIR."""
+    from shotloom_api.projects import allocate_project_dir, slugify_project_name
+
+    assert slugify_project_name("Intervista Obama!") == "intervista-obama"
+    monkeypatch.setenv("SHOTLOOM_PROJECTS_DIR", str(tmp_path))
+    d1 = allocate_project_dir("Demo")
+    assert d1 == tmp_path / "demo"
+    d1.mkdir()
+    d2 = allocate_project_dir("Demo")
+    assert d2 == tmp_path / "demo-2"

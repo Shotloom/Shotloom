@@ -23,17 +23,35 @@ import type { ProjectSummary } from "./api";
 import { Topbar } from "./components/Topbar";
 import { MediaBin } from "./components/MediaBin";
 import { Preview } from "./components/Preview";
+import { PlatformHub, type PlatformStatus } from "./components/PlatformHub";
+import { ToolsRail, type ToolTab } from "./components/ToolsRail";
+import { CaptionsTool } from "./components/tools/CaptionsTool";
+import { SettingsTool } from "./components/tools/SettingsTool";
 import { TimelineEditor } from "./components/TimelineEditor";
 import { Inspector } from "./components/Inspector";
 import { JobLog } from "./components/JobLog";
 import type { JobState } from "./components/JobLog";
+import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { computeSteps } from "./steps";
+import {
+  clipAtProgramMs,
+  programMsToSrcMs,
+  srcMsToProgramMs,
+} from "./editor/programPreview";
+import { resolvePreviewRel } from "./editor/previewRel";
+import { DEFAULT_REFINE, refineToCssFilter, type RefineState } from "./editor/refineCatalog";
+import { effectsWithKeyframes } from "./editor/keyframes";
 import type { Job } from "../../../packages/shared/typescript/job";
 import type { Project } from "../../../packages/shared/typescript/project";
 import type { SyncResult } from "../../../packages/shared/typescript/sync";
 import type { Clip, Timeline } from "../../../packages/shared/typescript/timeline";
 
-const PLATFORMS = ["youtube", "tiktok", "instagram", "facebook"];
+const PLATFORMS = [
+  { id: "youtube", label: "YouTube · 16:9", short: "YouTube", aspect: "16:9" as const },
+  { id: "tiktok", label: "TikTok · 9:16", short: "TikTok", aspect: "9:16" as const },
+  { id: "instagram", label: "Instagram · 9:16", short: "Instagram", aspect: "9:16" as const },
+  { id: "facebook", label: "Facebook · 16:9", short: "Facebook", aspect: "16:9" as const },
+] as const;
 
 const PIPELINE = [
   { type: "analyze_sync", label: "Sync", desc: "Allinea le camere via audio" },
@@ -197,7 +215,6 @@ function rebuildMix(
 }
 
 function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
-  const [dir, setDir] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -217,14 +234,31 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
     onOpen(id);
   }
 
-  // il registry reidrata dal disco (#11): aprire per id funziona anche dopo un restart API
+  function openInStudio(id: string, projectName: string) {
+    pushRecent({ id, name: projectName });
+    const base = (import.meta.env.VITE_SHOTLOOM_STUDIO_URL as string | undefined)?.replace(
+      /\/$/,
+      "",
+    ) || "http://127.0.0.1:3000";
+    const q = new URLSearchParams({
+      shotloom_project_id: id,
+      token: getToken(),
+      platform: "youtube",
+      name: projectName,
+    });
+    window.open(`${base}/shotloom/launch?${q.toString()}`, "_blank", "noopener,noreferrer");
+  }
+
   async function submit(ev: FormEvent) {
     ev.preventDefault();
+    const n = name.trim();
+    if (!n) return;
     setBusy(true);
     setError("");
     try {
-      const resp = await api.createProject(dir.trim(), name.trim() || undefined);
-      open(resp.id, resp.name || dir.trim());
+      // #40: solo nome — cartella creata dal server sotto SHOTLOOM_PROJECTS_DIR
+      const resp = await api.createProject(n);
+      open(resp.id, resp.name || n);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -234,15 +268,22 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <div className="boot">
-      <div className="card narrow">
-        <h1>Apri un progetto</h1>
+      <div className="card narrow home-card">
+        <h1>Shotloom</h1>
+        <p className="hint home-tagline">
+          Butta dentro 2–4 camere → Shotloom elabora da solo → raffini in OpenCut studio.
+        </p>
+        <p className="hint">
+          Editor OpenCut = <code>apps/studio</code> (porta 3000). Questa home resta bootstrap /
+          ingest.
+        </p>
 
         {recents.length > 0 && (
           <div className="recents">
             <small className="hint">Recenti</small>
             <div className="recents-chips">
               {recents.map((r) => (
-                <button key={r.id} className="chip" onClick={() => onOpen(r.id)}>
+                <button key={r.id} className="chip" onClick={() => open(r.id, r.name)}>
                   {r.name}
                 </button>
               ))}
@@ -255,12 +296,21 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
         ) : projects.length > 0 ? (
           <ul className="project-list">
             {projects.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} className="project-row">
                 <button className="project-item" onClick={() => open(p.id, p.name)}>
                   <b>{p.name}</b>
                   <small>
-                    {p.cameras} cam · {p.dir}
+                    {p.cameras} cam
+                    {p.updated_at ? ` · ${p.updated_at.slice(0, 10)}` : ""}
                   </small>
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  title="Apri editor OpenCut (apps/studio)"
+                  onClick={() => openInStudio(p.id, p.name)}
+                >
+                  OpenCut
                 </button>
               </li>
             ))}
@@ -270,27 +320,19 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
         )}
 
         <button type="button" className="ghost link" onClick={() => setShowNew((v) => !v)}>
-          {showNew ? "↑ Nascondi" : "+ Nuovo progetto (path)"}
+          {showNew ? "↑ Nascondi" : "+ Nuovo progetto"}
         </button>
         {showNew && (
           <form className="new-project" onSubmit={submit}>
-            <p className="hint">
-              Il path è quello <b>del server</b> dove gira Shotloom (es. <code>/projects/…</code>),
-              non del tuo PC.
-            </p>
+            <p className="hint">Dai un nome al montaggio. Niente path da scrivere.</p>
             <input
-              placeholder="es. /projects/intervista"
-              value={dir}
-              onChange={(e) => setDir(e.target.value)}
-              autoFocus
-            />
-            <input
-              placeholder="nome progetto (opzionale)"
+              placeholder="es. Intervista Obama"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              autoFocus
             />
-            <button type="submit" disabled={busy || !dir.trim()}>
-              {busy ? "Apertura…" : "Crea / Apri"}
+            <button type="submit" disabled={busy || !name.trim()}>
+              {busy ? "Creazione…" : "Crea e apri"}
             </button>
           </form>
         )}
@@ -322,8 +364,23 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   // layout NLE (#16): pannelli richiudibili + altezza timeline ridimensionabile
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
-  const [tlHeight, setTlHeight] = useState(280);
+  const [tlHeight, setTlHeight] = useState(360);
+  const [toolTab, setToolTab] = useState<ToolTab>("media");
+  const [refine, setRefine] = useState<RefineState>(DEFAULT_REFINE);
   const [timeline, setTimeline] = useState<Timeline | null>(null);
+  const undoStack = useRef<Timeline[]>([]);
+  const redoStack = useRef<Timeline[]>([]);
+  const [historyTick, setHistoryTick] = useState(0); // force toolbar enable refresh
+  const [snap, setSnap] = useState(true);
+  const [bookmarks, setBookmarks] = useState<number[]>([]);
+  const [maskId, setMaskId] = useState("none");
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [mutedTracks, setMutedTracks] = useState<Record<string, boolean>>({});
+  const [hiddenTracks, setHiddenTracks] = useState<Record<string, boolean>>({});
+  const [previewSpeed, setPreviewSpeed] = useState(1);
+  const [previewOpacity, setPreviewOpacity] = useState(1);
+  const [previewBlend, setPreviewBlend] = useState("normal");
+  const clipboardClip = useRef<Clip | null>(null);
   const [timelineMsg, setTimelineMsg] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -333,12 +390,29 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [captionReady, setCaptionReady] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [flags, setFlags] = useState({ analyzed: false, timeline: false, exported: false });
+  /** Teaser/settings cambiati: serve solo build_edit, non tutta Analizza (#37). */
+  const [editStale, setEditStale] = useState(false);
+  const [platformHub, setPlatformHub] = useState<PlatformStatus[]>(
+    PLATFORMS.map((p) => ({
+      id: p.id,
+      short: p.short,
+      aspect: p.aspect,
+      timeline: false,
+      exported: false,
+    })),
+  );
   // cosa sa fare questo server (#22/#29): VLM/caption disabilitati se manca l'LLM
   const [caps, setCaps] = useState({ asr: true, vlm: true, caption: true });
   const [playheadMs, setPlayheadMs] = useState(0);
   const videoRef = useRef<string | null>(null); // object URL corrente
   const videoElRef = useRef<HTMLVideoElement>(null); // elemento <video> (playhead/seek, #7)
   const syncRef = useRef<Record<string, number> | null>(null);
+  /** Cam proxy caricata per anteprima rough-cut (#34) — evita refetch inutili. */
+  const programProxyCamRef = useRef<string | null>(null);
+
+  const hubCur = platformHub.find((h) => h.id === platform);
+  const platformExported = hubCur?.exported ?? false;
+  const platformTimeline = hubCur?.timeline ?? false;
 
   // carica i settings salvati quando il progetto cambia (#30, #17, #4, #6/#2/#3)
   useEffect(() => {
@@ -371,7 +445,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     subtitles_mode?: string | null;
     subtitle_language?: string | null;
   }) {
-    void api.patchSettings(id, patch).catch(() => {});
+    void api.patchSettings(id, patch).catch((e) => setError(String(e)));
   }
 
   const refresh = useCallback(async () => {
@@ -389,11 +463,28 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       artifactExists(id, "analysis/transcript.json"),
       artifactExists(id, "analysis/shot_scores.json"),
     ]);
-    const [tlOk, expOk] = await Promise.all([
-      artifactExists(id, `timeline/edit_${platform}.json`),
-      artifactExists(id, `exports/${platform}.mp4`),
-    ]);
-    setFlags({ analyzed: syncOk && transcriptOk && scoresOk, timeline: tlOk, exported: expOk });
+    const hub = await Promise.all(
+      PLATFORMS.map(async (p) => {
+        const [tlOk, expOk] = await Promise.all([
+          artifactExists(id, `timeline/edit_${p.id}.json`),
+          artifactExists(id, `exports/${p.id}.mp4`),
+        ]);
+        return {
+          id: p.id,
+          short: p.short,
+          aspect: p.aspect,
+          timeline: tlOk,
+          exported: expOk,
+        } satisfies PlatformStatus;
+      }),
+    );
+    setPlatformHub(hub);
+    const cur = hub.find((h) => h.id === platform);
+    setFlags({
+      analyzed: syncOk && transcriptOk && scoresOk,
+      timeline: cur?.timeline ?? false,
+      exported: cur?.exported ?? false,
+    });
   }, [id, platform]);
 
   useEffect(() => {
@@ -404,34 +495,72 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   }, [refreshFlags]);
 
   // export gia su disco (anche dopo refresh): mostra download + passa al montaggio in preview
+  // #41: anche con sola timeline (rough cut) apri tab Montaggio — non lasciare su Sorgente
+  // #37: usa hub per-piattaforma (niente flags.exported stalli della piattaforma precedente)
   useEffect(() => {
-    if (flags.exported) {
+    if (platformExported) {
       setExportsReady(true);
-      setPreviewMode("program"); // appena c'e un export, mostra il montaggio (#13)
+      setPreviewMode("program");
+    } else if (platformTimeline) {
+      setExportsReady(false);
+      setPreviewMode("program");
+    } else {
+      setExportsReady(false);
     }
-  }, [flags.exported, platform]);
+  }, [platformExported, platformTimeline, platform]);
 
-  // preview: il MONTAGGIO (export mp4, con i tagli) se disponibile e scelto,
-  // altrimenti il proxy della prima cam. blob: <video> non manda Authorization
+  const programTrack = timeline?.tracks.find((t) => t.role === "program");
+  const roughClip =
+    previewMode === "program" && !platformExported && platformTimeline
+      ? selected !== null && programTrack?.clips[selected]
+        ? programTrack.clips[selected]
+        : clipAtProgramMs(timeline, playheadMs)?.clip ?? null
+      : null;
+  const previewRel = resolvePreviewRel({
+    previewMode,
+    platform,
+    platformExported,
+    roughCamId: roughClip?.camera_id ?? null,
+    sourceCamId:
+      (selected !== null && programTrack?.clips[selected]
+        ? programTrack.clips[selected].camera_id
+        : null) ??
+      project?.cameras[0]?.id ??
+      null,
+  });
+
+  // carica blob (#34/#37): mai fetch export se la piattaforma non ha MP4
   useEffect(() => {
-    const cam = project?.cameras[0];
-    const showProgram = previewMode === "program" && flags.exported;
-    const rel = showProgram ? `exports/${platform}.mp4` : cam ? `proxy/${cam.id}.mp4` : null;
-    if (!rel) return;
+    if (!previewRel) {
+      setVideoUrl(null);
+      return;
+    }
     let alive = true;
-    fetchArtifactBlob(id, rel)
+    fetchArtifactBlob(id, previewRel)
       .then((blob) => {
         if (!alive) return;
         if (videoRef.current) URL.revokeObjectURL(videoRef.current);
         const url = URL.createObjectURL(blob);
         videoRef.current = url;
+        const m = previewRel.match(/^proxy\/(.+)\.mp4$/);
+        programProxyCamRef.current = m ? m[1] : null;
         setVideoUrl(url);
       })
-      .catch(() => setVideoUrl(null));
+      .catch(() => {
+        if (alive) setVideoUrl(null);
+      });
     return () => {
       alive = false;
     };
-  }, [id, project, previewMode, platform, flags.exported]);
+  }, [id, previewRel]);
+
+  // seek proxy rough-cut al playhead senza rifetch (#34); soglia anti-loop con onTimeUpdate
+  useEffect(() => {
+    const v = videoElRef.current;
+    if (!v || !roughClip || previewMode !== "program" || platformExported) return;
+    const target = programMsToSrcMs(roughClip, playheadMs) / 1000;
+    if (Math.abs(v.currentTime - target) > 0.35) v.currentTime = target;
+  }, [playheadMs, roughClip, previewMode, platformExported]);
 
   const loadTimeline = useCallback(async () => {
     try {
@@ -439,6 +568,9 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       setTimeline(tl);
       setTimelineMsg("");
       setDirty(false);
+      undoStack.current = [];
+      redoStack.current = [];
+      setHistoryTick((n) => n + 1);
     } catch (e) {
       setTimeline(null);
       setTimelineMsg(
@@ -484,7 +616,11 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     api
       .startJob(id, type, jobParams(type))
       .then((job) =>
-        trackJob(type, job, type === "build_edit" ? () => void loadTimeline() : undefined)
+        trackJob(type, job, type === "build_edit" ? () => {
+          void loadTimeline();
+          setPreviewMode("program"); // #41
+          setEditStale(false);
+        } : undefined)
       )
       .catch((e) => {
         setJobs((s) => ({ ...s, [type]: { status: "failed", progress: 0, error: String(e) } }));
@@ -526,6 +662,8 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       await refresh();
       await refreshFlags();
       await loadTimeline();
+      setEditStale(false);
+      setPreviewMode("program");
     } catch (e) {
       setError(String(e));
     } finally {
@@ -534,12 +672,29 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   }
 
   function runExport() {
+    setError(null);
     setBusy(true);
     setExportsReady(false);
-    api
-      .export(id, platform, subMode, brandingOn)
-      .then((job) => trackJob("export", job, () => setExportsReady(true)))
-      .catch(() => setBusy(false));
+    void (async () => {
+      try {
+        // #37: teaser / timeline assente → solo build_edit, mai tutta Analizza e monta
+        if (editStale || !platformTimeline) {
+          await runStep("build_edit");
+          setEditStale(false);
+          await loadTimeline();
+          await refreshFlags();
+        }
+        const job = await api.export(id, platform, subMode, brandingOn);
+        trackJob("export", job, () => {
+          setExportsReady(true);
+          setPreviewMode("program");
+          void refreshFlags();
+        });
+      } catch (e) {
+        setError(String(e));
+        setBusy(false);
+      }
+    })();
   }
 
   // sottotitoli (#3): prepara analysis/subtitles.srt, traducendo se la lingua
@@ -571,7 +726,8 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
         : { mode: "target", target_ms: Number(preset) * 1000 };
     const next = { ...durations, [platform]: value };
     setDurations(next);
-    void api.patchSettings(id, { durations: next }).catch(() => {});
+    setEditStale(true); // #37
+    void api.patchSettings(id, { durations: next }).catch((e) => setError(String(e)));
   }
 
   // intro/outro della piattaforma corrente (#17): path relativo al progetto
@@ -607,18 +763,73 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     setJobs((s) => ({ ...s, build_edit: { status: "queued", progress: 0 } }));
     api
       .startJob(id, "build_edit", { reset: "1", audio_mode: audioMode })
-      .then((job) => trackJob("build_edit", job, () => void loadTimeline()))
+      .then((job) =>
+        trackJob("build_edit", job, () => {
+          void loadTimeline();
+          setPreviewMode("program");
+        }),
+      )
       .catch(() => setBusy(false));
   }
 
-  // click su una clip o sul righello → sposta il playhead della preview montaggio (#7).
-  // Nel montaggio (export mp4) il tempo video coincide col tempo timeline.
+  // click su una clip o sul righello → sposta il playhead della preview montaggio (#7/#34).
   function seekTo(ms: number) {
-    const at = Math.max(0, ms);
-    if (previewMode !== "program" && flags.exported) setPreviewMode("program");
+    let at = Math.max(0, ms);
+    if (snap && timeline) {
+      const program = timeline.tracks.find((t) => t.role === "program");
+      const cuts = program?.clips.flatMap((c) => [c.timeline_in_ms, c.timeline_out_ms]) ?? [];
+      let best = at;
+      let bestD = 120;
+      for (const c of cuts) {
+        const d = Math.abs(c - at);
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      at = best;
+    }
+    if (previewMode !== "program" && (platformExported || platformTimeline)) setPreviewMode("program");
     const v = videoElRef.current;
-    if (v) v.currentTime = at / 1000;
+    if (v && platformExported) {
+      v.currentTime = at / 1000;
+    } else if (v && roughClip) {
+      v.currentTime = programMsToSrcMs(roughClip, at) / 1000;
+    }
     setPlayheadMs(at);
+  }
+
+  function reorderProgramClips(from: number, to: number) {
+    applyProgramEdit((clips) => {
+      if (from < 0 || to < 0 || from >= clips.length || to >= clips.length) return clips;
+      const next = [...clips];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+    setSelected(to);
+  }
+
+  function duplicateSelected() {
+    if (selected === null) return;
+    const i = selected;
+    applyProgramEdit((clips) => {
+      const c = clips[i];
+      if (!c) return clips;
+      return [...clips.slice(0, i + 1), { ...c }, ...clips.slice(i + 1)];
+    });
+  }
+
+  function onPreviewTime(srcMs: number) {
+    if (previewMode === "program" && platformExported) {
+      setPlayheadMs(srcMs);
+      return;
+    }
+    if (previewMode === "program" && roughClip) {
+      setPlayheadMs(srcMsToProgramMs(roughClip, srcMs));
+      return;
+    }
+    setPlayheadMs(srcMs);
   }
 
   // trascina la maniglia sopra la timeline: giù = video più grande, su = timeline più grande (#16)
@@ -627,7 +838,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     const startH = tlHeight;
     e.currentTarget.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) =>
-      setTlHeight(Math.max(140, Math.min(560, startH - (ev.clientY - startY))));
+      setTlHeight(Math.max(180, Math.min(720, startH - (ev.clientY - startY))));
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
@@ -684,7 +895,75 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  function pushTimelineHistory(prev: Timeline | null) {
+    if (!prev) return;
+    undoStack.current = [...undoStack.current.slice(-49), structuredClone(prev)];
+    redoStack.current = [];
+    setHistoryTick((n) => n + 1);
+  }
+
+  function undoTimeline() {
+    const prev = undoStack.current.pop();
+    if (!prev || !timeline) return;
+    redoStack.current.push(structuredClone(timeline));
+    setTimeline(prev);
+    setDirty(true);
+    setHistoryTick((n) => n + 1);
+  }
+
+  function redoTimeline() {
+    const next = redoStack.current.pop();
+    if (!next || !timeline) return;
+    undoStack.current.push(structuredClone(timeline));
+    setTimeline(next);
+    setDirty(true);
+    setHistoryTick((n) => n + 1);
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undoTimeline();
+      } else if (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey)) {
+        e.preventDefault();
+        redoTimeline();
+      } else if (e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        copySelected();
+      } else if (e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        pasteClipboard();
+      } else if (e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        duplicateSelected();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeline, selected]);
+
+  function copySelected() {
+    if (selected === null || !timeline) return;
+    const program = timeline.tracks.find((t) => t.role === "program");
+    const clip = program?.clips[selected];
+    if (clip) clipboardClip.current = structuredClone(clip);
+  }
+
+  function pasteClipboard() {
+    const clip = clipboardClip.current;
+    if (!clip) return;
+    applyProgramEdit((clips) => {
+      if (selected === null) return [...clips, { ...clip }];
+      return [...clips.slice(0, selected + 1), { ...clip }, ...clips.slice(selected + 1)];
+    });
+  }
+
   function mutateProgram(mutate: (clips: Timeline["tracks"][number]["clips"]) => void) {
+    if (timeline) pushTimelineHistory(timeline);
     setTimeline((tl) => {
       if (!tl) return tl;
       return {
@@ -702,6 +981,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
 
   // edit strutturali (#23): trasforma la program, ricontiguizza e rideriva l'audio (mix)
   function applyProgramEdit(transform: (clips: Clip[]) => Clip[]) {
+    if (timeline) pushTimelineHistory(timeline);
     setTimeline((tl) => {
       if (!tl) return tl;
       const program = tl.tracks.find((t) => t.role === "program");
@@ -806,6 +1086,8 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
 
   const cams = project?.cameras ?? [];
   const program = timeline?.tracks.find((t) => t.role === "program");
+  const canUndo = historyTick >= 0 && undoStack.current.length > 0;
+  const canRedo = historyTick >= 0 && redoStack.current.length > 0;
   const selectedClip =
     selected !== null && program ? (program.clips[selected] ?? null) : null;
   const steps = computeSteps({
@@ -834,261 +1116,194 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           setLeftOpen(!anyOpen);
           setRightOpen(!anyOpen);
         }}
+        onPipeline={() => void runPipeline()}
+        onExport={runExport}
+        onShortcuts={() => setShortcutsOpen(true)}
+        onOpenStudio={() => {
+          const base =
+            (import.meta.env.VITE_SHOTLOOM_STUDIO_URL as string | undefined)?.replace(
+              /\/$/,
+              "",
+            ) || "http://127.0.0.1:3000";
+          const q = new URLSearchParams({
+            shotloom_project_id: id,
+            token: getToken(),
+            platform,
+            name: project?.name ?? id,
+          });
+          window.open(
+            `${base}/shotloom/launch?${q.toString()}`,
+            "_blank",
+            "noopener,noreferrer",
+          );
+        }}
+        busy={busy}
+        canPipeline={cams.length > 0}
+        canExport={!!program}
       />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
-      <MediaBin cameras={cams} busy={busy} uploadProgress={uploadPct} onUpload={(f) => void doUpload(f)} />
+      <ToolsRail
+        tab={toolTab}
+        onTab={setToolTab}
+        media={
+          <MediaBin cameras={cams} busy={busy} uploadProgress={uploadPct} onUpload={(f) => void doUpload(f)} />
+        }
+        captions={
+          <CaptionsTool
+            busy={busy}
+            capsCaption={caps.caption}
+            subLang={subLang}
+            subMode={subMode}
+            subsReady={subsReady}
+            captionReady={captionReady}
+            platform={platform}
+            onSubLang={(v) => {
+              setSubLang(v);
+              persistSetting({ subtitle_language: v === "source" ? null : v });
+            }}
+            onSubMode={(v) => {
+              setSubMode(v);
+              persistSetting({ subtitles_mode: v });
+            }}
+            onTranslate={() => void runSubtitles()}
+            onCaptionAi={() => void runCaption()}
+            onDownloadCaption={() =>
+              download(`exports/${platform}.caption.txt`, `${platform}.caption.txt`)
+            }
+          />
+        }
+        settings={
+          <SettingsTool
+            busy={busy}
+            cams={cams}
+            asrLang={asrLang}
+            audioMode={audioMode}
+            rhythm={rhythm}
+            camRoles={camRoles}
+            vlmAvailable={caps.vlm}
+            pipeline={[...PIPELINE]}
+            onAsrLang={(v) => {
+              setAsrLang(v);
+              if (v !== "auto") persistSetting({ language: v });
+            }}
+            onAudioMode={(v) => {
+              setAudioMode(v);
+              persistSetting({ audio_mode: v });
+            }}
+            onRhythm={setRhythmField}
+            onCamRole={setCamRole}
+            onPipeline={() => void runPipeline()}
+            onJob={(type) => void runJob(type)}
+          />
+        }
+        refine={refine}
+        onRefine={setRefine}
+        projectId={id}
+        cameras={cams}
+        playheadMs={playheadMs}
+        durationMs={
+          program
+            ? program.clips.reduce((acc, c) => acc + (c.src_out_ms - c.src_in_ms), 0)
+            : 10000
+        }
+        onSeek={seekTo}
+      />
 
       <main className="center-col">
         {error && <p className="error banner">{error}</p>}
+        <PlatformHub
+          platforms={platformHub}
+          active={platform}
+          onSelect={(pid) => {
+            setError(null);
+            setPlatform(pid);
+            setPreviewMode("program");
+            programProxyCamRef.current = null;
+          }}
+        />
         <Preview
           url={videoUrl}
           vertical={vertical}
           platform={platform}
           hasCameras={cams.length > 0}
           mode={previewMode}
-          programAvailable={flags.exported}
+          programAvailable={platformTimeline || platformExported}
+          programReady={platformExported || (platformTimeline && !!videoUrl)}
+          programKind={platformExported ? "export" : platformTimeline ? "rough" : "none"}
+          roughCamId={roughClip?.camera_id ?? null}
+          cssFilter={refineToCssFilter({
+            ...refine,
+            effects: effectsWithKeyframes(refine.effects, refine.keyframes, playheadMs),
+          })}
+          stickers={refine.stickers}
+          titleText={refine.titleText}
+          maskId={maskId}
+          playbackRate={previewSpeed}
+          muted={!!mutedTracks.program}
+          opacity={previewOpacity}
+          blendMode={previewBlend}
           onMode={setPreviewMode}
           videoRef={videoElRef}
-          onTime={setPlayheadMs}
+          onTime={onPreviewTime}
         />
-        <div className="pipeline-card">
-          <div className="pipeline-settings">
-            <label>
-              Lingua parlato
-              <select
-                value={asrLang}
-                onChange={(e) => {
-                  setAsrLang(e.target.value);
-                  if (e.target.value !== "auto") persistSetting({ language: e.target.value });
-                }}
-                disabled={busy}
-              >
-                <option value="auto">rileva</option>
-                <option value="it">italiano</option>
-                <option value="en">inglese</option>
-                <option value="es">spagnolo</option>
-                <option value="fr">francese</option>
-                <option value="de">tedesco</option>
-              </select>
-            </label>
-            <label>
-              Audio
-              <select
-                value={audioMode}
-                onChange={(e) => {
-                  setAudioMode(e.target.value);
-                  persistSetting({ audio_mode: e.target.value });
-                }}
-                disabled={busy}
-                title="Sorgente audio del montaggio"
-              >
-                <option value="ref">cam riferimento</option>
-                <option value="best_mic">mic migliore</option>
-                <option value="follow_video">segue il video</option>
-              </select>
-            </label>
-            <label>
-              Lingua sottotitoli
-              <select
-                value={subLang}
-                onChange={(e) => {
-                  setSubLang(e.target.value);
-                  persistSetting({
-                    subtitle_language: e.target.value === "source" ? null : e.target.value,
-                  });
-                }}
-                disabled={busy}
-                title="Se diversa dal parlato, i sottotitoli vengono tradotti in locale"
-              >
-                <option value="source">come parlato</option>
-                <option value="it">italiano</option>
-                <option value="en">inglese</option>
-                <option value="es">spagnolo</option>
-                <option value="fr">francese</option>
-                <option value="de">tedesco</option>
-              </select>
-            </label>
-            <label>
-              Ritmo
-              <select
-                value={rhythm.preset}
-                onChange={(e) => setRhythmField("preset", e.target.value)}
-                disabled={busy}
-                title="Densità dei tagli"
-              >
-                <option value="platform_default">default piattaforma</option>
-                <option value="calm">calmo</option>
-                <option value="balanced">bilanciato</option>
-                <option value="punchy">incalzante</option>
-              </select>
-            </label>
-            <label>
-              Strategia
-              <select
-                value={rhythm.strategy}
-                onChange={(e) => setRhythmField("strategy", e.target.value)}
-                disabled={busy}
-                title="Come sceglie la camera"
-              >
-                <option value="score">score (qualità)</option>
-                <option value="speaker_follow">segui chi parla</option>
-              </select>
-            </label>
-          </div>
-          {rhythm.strategy === "speaker_follow" && (
-            <div className="pipeline-settings roles">
-              <label>
-                Layout
-                <select
-                  value={rhythm.cam_layout}
-                  onChange={(e) => setRhythmField("cam_layout", e.target.value)}
-                  disabled={busy}
-                >
-                  <option value="auto">auto</option>
-                  <option value="two_close">2 close (A/B)</option>
-                  <option value="two_close_plus_wide">2 close + wide</option>
-                </select>
-              </label>
-              {cams.map((c) => (
-                <label key={c.id}>
-                  {c.label}
-                  <select
-                    value={camRoles[c.id] ?? ""}
-                    onChange={(e) => setCamRole(c.id, e.target.value)}
-                    disabled={busy}
-                    title="Ruolo di montaggio della camera"
-                  >
-                    <option value="">—</option>
-                    <option value="speaker_a">close A</option>
-                    <option value="speaker_b">close B</option>
-                    <option value="wide">wide</option>
-                    <option value="other">altro</option>
-                  </select>
-                </label>
-              ))}
-              <span className="hint">
-                lo speaker_follow richiede close A/B (e wide per 3 cam); senza ruoli usa «score»
-              </span>
-            </div>
-          )}
-          <button
-            className="pipeline-run"
-            onClick={() => void runPipeline()}
-            disabled={busy || cams.length === 0}
-          >
-            <b>▶ Analizza e monta</b>
-            <small>Sync → ASR → Scores → rough cut, in ordine</small>
-          </button>
-          <details className="pipeline-steps">
-            <summary>Passi singoli (avanzato)</summary>
-            <div className="pipeline-grid">
-              {PIPELINE.map((p) => {
-                const unavailable = p.type === "analyze_vlm" && !caps.vlm;
-                return (
-                  <button
-                    key={p.type}
-                    className="pipeline-btn"
-                    onClick={() => runJob(p.type)}
-                    disabled={busy || cams.length === 0 || unavailable}
-                    title={
-                      unavailable
-                        ? "VLM non disponibile: manca llama-cpp / il modello sul server"
-                        : undefined
-                    }
-                  >
-                    <b>{p.label}</b>
-                    <small>{unavailable ? "non disponibile su questo server" : p.desc}</small>
-                  </button>
-                );
-              })}
-            </div>
-          </details>
-        </div>
       </main>
-
-      <section className="timeline-area">
-        <div
-          className="tl-resizer"
-          onPointerDown={onTlResize}
-          title="Trascina su/giù per ridimensionare video e timeline"
-        />
-        {timeline && program ? (
-          <TimelineEditor
-            timeline={timeline}
-            cameras={cams}
-            selected={selected}
-            onSelect={(i) => setSelected(i === selected ? null : i)}
-            playheadMs={previewMode === "program" && flags.exported ? playheadMs : null}
-            onSeek={seekTo}
-          />
-        ) : (
-          <div className="empty">
-            <p className="hint">{timelineMsg || "la timeline comparirà qui"}</p>
-          </div>
-        )}
-        <div className="timeline-actions">
-          <button onClick={splitAtPlayhead} disabled={!program} title="Dividi la clip al playhead">
-            ✂ Dividi
-          </button>
-          <button
-            onClick={() => trimToPlayhead("in")}
-            disabled={selected === null}
-            title="Taglia l'inizio della clip selezionata al playhead"
-          >
-            ⇥ Trim inizio
-          </button>
-          <button
-            onClick={() => trimToPlayhead("out")}
-            disabled={selected === null}
-            title="Taglia la fine della clip selezionata al playhead"
-          >
-            ⇤ Trim fine
-          </button>
-          <button
-            onClick={rippleDelete}
-            disabled={selected === null}
-            title="Elimina la clip selezionata e chiudi il buco"
-          >
-            🗑 Elimina (ripple)
-          </button>
-          <button onClick={() => void saveTimeline()} disabled={!dirty}>
-            Salva override
-          </button>
-          <button
-            className="ghost"
-            onClick={runReset}
-            disabled={busy || !program}
-            title="Rigenera il montaggio AI da zero, ignorando i clip bloccati 🔒"
-          >
-            ↻ Rigenera da zero
-          </button>
-          {dirty && <span className="hint">modifiche non salvate</span>}
-          {!dirty && program && (
-            <span className="hint">i clip 🔒 sopravvivono a «Analizza e monta»</span>
-          )}
-        </div>
-      </section>
 
       <aside className="right-col">
         <Inspector
           clip={selectedClip}
           cameras={cams}
+          refine={refine}
+          maskId={maskId}
+          onMask={setMaskId}
           onSwap={(cam) => {
             if (selected !== null) void onSwap(selected, cam);
           }}
           onLock={(l) => {
             if (selected !== null) onLock(selected, l);
           }}
+          previewSpeed={previewSpeed}
+          onPreviewSpeed={setPreviewSpeed}
+          opacity={previewOpacity}
+          onOpacity={setPreviewOpacity}
+          blendMode={previewBlend}
+          onBlendMode={setPreviewBlend}
         />
         <div className="export-card">
           <h2>Esporta</h2>
-          <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
+          <select
+            value={platform}
+            onChange={(e) => {
+              setError(null);
+              setPlatform(e.target.value);
+              programProxyCamRef.current = null;
+            }}
+            aria-label="Piattaforma"
+          >
             {PLATFORMS.map((p) => (
-              <option key={p} value={p}>
-                {p}
+              <option key={p.id} value={p.id}>
+                {p.label}
               </option>
             ))}
           </select>
+          <div className="platform-chips" role="tablist" aria-label="Piattaforma rapida">
+            {PLATFORMS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="tab"
+                className={`chip ${platform === p.id ? "active" : ""}`}
+                aria-selected={platform === p.id}
+                onClick={() => {
+                  setError(null);
+                  setPlatform(p.id);
+                  programProxyCamRef.current = null;
+                }}
+              >
+                {p.short}
+              </button>
+            ))}
+          </div>
           <label className="export-opt">
             Durata montaggio
             <select value={durationPreset()} onChange={(e) => setDurationPreset(e.target.value)} disabled={busy}>
@@ -1099,23 +1314,15 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
             </select>
           </label>
           {durationPreset() !== "full" && (
-            <div className="hint">rilancia «Analizza e monta» per applicare il teaser</div>
+            <div className="hint">
+              Teaser: a <b>Esporta</b> si rifà solo il montaggio (build_edit), non tutta «Analizza e monta».
+              {editStale ? " · modifiche durata da applicare." : ""}
+            </div>
           )}
-          <label className="export-opt">
-            Sottotitoli
-            <select
-              value={subMode}
-              onChange={(e) => {
-                setSubMode(e.target.value);
-                persistSetting({ subtitles_mode: e.target.value });
-              }}
-              disabled={busy}
-            >
-              <option value="off">nessuno</option>
-              <option value="sidecar">.srt a parte</option>
-              <option value="burn">stampati nel video</option>
-            </select>
-          </label>
+          {editStale && durationPreset() === "full" && (
+            <div className="hint">Durata aggiornata — verrà applicata al prossimo Esporta (solo build_edit).</div>
+          )}
+          <p className="hint">Sottotitoli e caption AI → tab Captions (tool rail).</p>
           <label className="export-opt">
             Intro ({platform})
             <input
@@ -1148,41 +1355,15 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
             includi sigla in questo export
           </label>
           <button onClick={runExport} disabled={busy || !program}>
-            Esporta {platform}
+            Esporta{" "}
+            {platform === "tiktok"
+              ? "TikTok"
+              : platform === "instagram"
+                ? "Instagram"
+                : platform === "facebook"
+                  ? "Facebook"
+                  : "YouTube"}
           </button>
-          {subLang !== "source" && (
-            <button
-              className="ghost"
-              onClick={runSubtitles}
-              disabled={busy || cams.length === 0 || !caps.caption}
-              title={
-                !caps.caption
-                  ? "Traduzione non disponibile: manca llama-cpp / il modello sul server"
-                  : "Traduce i sottotitoli nella lingua scelta (prima dell'export)"
-              }
-            >
-              {caps.caption ? `Traduci sottotitoli → ${subLang}` : "Traduci sottotitoli (non disponibile)"}
-            </button>
-          )}
-          {subsReady && <div className="hint">Sottotitoli pronti ({subLang})</div>}
-          <button
-            className="ghost"
-            onClick={runCaption}
-            disabled={busy || cams.length === 0 || !caps.caption}
-            title={!caps.caption ? "Caption non disponibile: manca llama-cpp / il modello sul server" : undefined}
-          >
-            {caps.caption ? "Caption AI (tutte le piattaforme)" : "Caption AI (non disponibile)"}
-          </button>
-          {captionReady && (
-            <div className="download-row">
-              <button
-                className="ghost"
-                onClick={() => download(`exports/${platform}.caption.txt`, `${platform}.caption.txt`)}
-              >
-                Scarica caption {platform}
-              </button>
-            </div>
-          )}
           {exportsReady && (
             <div className="download-row">
               <button
@@ -1212,6 +1393,61 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
         </div>
         <JobLog jobs={jobs} />
       </aside>
+
+      <section className="timeline-area" style={{ minHeight: tlHeight, height: tlHeight }}>
+        <div
+          className="tl-resizer"
+          onPointerDown={onTlResize}
+          title="Trascina su/giù per ridimensionare la timeline"
+        />
+        {timeline && program ? (
+          <TimelineEditor
+            timeline={timeline}
+            cameras={cams}
+            selected={selected}
+            onSelect={(i) => setSelected(i === selected ? null : i)}
+            playheadMs={
+              previewMode === "program" && (platformExported || platformTimeline) ? playheadMs : null
+            }
+            onSeek={seekTo}
+            onSplit={splitAtPlayhead}
+            onTrimIn={() => trimToPlayhead("in")}
+            onTrimOut={() => trimToPlayhead("out")}
+            onRippleDelete={rippleDelete}
+            onSave={() => void saveTimeline()}
+            onReset={runReset}
+            onUndo={undoTimeline}
+            onRedo={redoTimeline}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onDuplicate={duplicateSelected}
+            snap={snap}
+            onToggleSnap={() => setSnap((s) => !s)}
+            bookmarks={bookmarks}
+            onAddBookmark={() =>
+              setBookmarks((b) =>
+                b.includes(playheadMs) ? b : [...b, playheadMs].sort((a, x) => a - x),
+              )
+            }
+            onSeekBookmark={seekTo}
+            onReorder={reorderProgramClips}
+            mutedTracks={mutedTracks}
+            onToggleMuteTrack={(trackId) =>
+              setMutedTracks((m) => ({ ...m, [trackId]: !m[trackId] }))
+            }
+            hiddenTracks={hiddenTracks}
+            onToggleHideTrack={(trackId) =>
+              setHiddenTracks((h) => ({ ...h, [trackId]: !h[trackId] }))
+            }
+            dirty={dirty}
+            busy={busy}
+          />
+        ) : (
+          <div className="empty">
+            <p className="hint">{timelineMsg || "la timeline comparirà qui"}</p>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

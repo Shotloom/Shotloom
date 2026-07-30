@@ -1,0 +1,1 @@
+**Nota implementazione (2026-07-28):** l’editor OpenCut-complete di questa stella polare = runtime **`apps/studio`** + bridge Shotloom, non skin Vite. Dettaglio in commento su #45 e `docs/decisions/0006-opencut-first-editor.md`.

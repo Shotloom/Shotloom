@@ -41,6 +41,11 @@ function TrackRow({
   selected,
   playheadMs,
   onClipClick,
+  onReorder,
+  muted,
+  onToggleMute,
+  hidden,
+  onToggleHide,
   readOnly,
 }: {
   label: string;
@@ -49,14 +54,47 @@ function TrackRow({
   selected?: number | null;
   playheadMs?: number | null;
   onClipClick?: (idx: number, clip: Clip) => void;
+  onReorder?: (from: number, to: number) => void;
+  muted?: boolean;
+  onToggleMute?: () => void;
+  hidden?: boolean;
+  onToggleHide?: () => void;
   readOnly?: boolean;
 }) {
   return (
-    <div className="track">
+    <div className={`track ${muted ? "muted" : ""} ${hidden ? "hidden-track" : ""}`}>
       <div className="track-label" title={label}>
-        {label}
+        <span>{label}</span>
+        <span className="track-btns">
+          {onToggleHide && (
+            <button
+              type="button"
+              className={`track-mute ${hidden ? "on" : ""}`}
+              onClick={onToggleHide}
+              title={hidden ? "Show" : "Hide"}
+            >
+              {hidden ? "👁‍🗨" : "👁"}
+            </button>
+          )}
+          {onToggleMute && (
+            <button
+              type="button"
+              className={`track-mute ${muted ? "on" : ""}`}
+              onClick={onToggleMute}
+              title={muted ? "Unmute" : "Mute"}
+            >
+              {muted ? "🔇" : "🔊"}
+            </button>
+          )}
+        </span>
       </div>
-      <div className="track-clips">
+      <div
+        className="track-clips"
+        onDragOver={(e) => {
+          if (readOnly || !onReorder) return;
+          e.preventDefault();
+        }}
+      >
         {playheadMs != null && totalMs > 0 && (
           <div className="playhead" style={{ left: `${(playheadMs / totalMs) * 100}%` }} />
         )}
@@ -66,7 +104,9 @@ function TrackRow({
           const width = totalMs > 0 ? Math.max(3, (dur / totalMs) * 100) : 10;
           return (
             <button
-              key={i}
+              key={`${clip.camera_id}-${clip.timeline_in_ms}-${i}`}
+              type="button"
+              draggable={!readOnly && !!onReorder}
               className={`clip cam-${clip.camera_id} ${selected === i ? "selected" : ""} ${readOnly ? "readonly" : ""}`}
               style={{ width: `${width}%` }}
               title={
@@ -75,6 +115,17 @@ function TrackRow({
               }
               onClick={() => onClipClick?.(i, clip)}
               disabled={readOnly}
+              onDragStart={(e) => {
+                if (readOnly || !onReorder) return;
+                e.dataTransfer.setData("text/plain", String(i));
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDrop={(e) => {
+                if (readOnly || !onReorder) return;
+                e.preventDefault();
+                const from = Number(e.dataTransfer.getData("text/plain"));
+                if (Number.isFinite(from) && from !== i) onReorder(from, i);
+              }}
             >
               <b>{clip.camera_id}</b>
               <small>{Math.round(dur / 100) / 10}s</small>
@@ -94,6 +145,29 @@ export function TimelineEditor({
   onSelect,
   playheadMs,
   onSeek,
+  onSplit,
+  onTrimIn,
+  onTrimOut,
+  onRippleDelete,
+  onSave,
+  onReset,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
+  onDuplicate,
+  snap,
+  onToggleSnap,
+  bookmarks,
+  onAddBookmark,
+  onSeekBookmark,
+  onReorder,
+  mutedTracks,
+  onToggleMuteTrack,
+  hiddenTracks,
+  onToggleHideTrack,
+  dirty,
+  busy,
 }: {
   timeline: Timeline;
   cameras: Camera[];
@@ -101,6 +175,29 @@ export function TimelineEditor({
   onSelect: (idx: number | null) => void;
   playheadMs?: number | null;
   onSeek?: (ms: number) => void;
+  onSplit?: () => void;
+  onTrimIn?: () => void;
+  onTrimOut?: () => void;
+  onRippleDelete?: () => void;
+  onSave?: () => void;
+  onReset?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onDuplicate?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  dirty?: boolean;
+  busy?: boolean;
+  snap?: boolean;
+  onToggleSnap?: () => void;
+  bookmarks?: number[];
+  onAddBookmark?: () => void;
+  onSeekBookmark?: (ms: number) => void;
+  onReorder?: (from: number, to: number) => void;
+  mutedTracks?: Record<string, boolean>;
+  onToggleMuteTrack?: (trackId: string) => void;
+  hiddenTracks?: Record<string, boolean>;
+  onToggleHideTrack?: (trackId: string) => void;
 }) {
   const program = timeline.tracks.find((t) => t.role === "program");
   const totalMs = program
@@ -108,9 +205,81 @@ export function TimelineEditor({
     : 0;
   const refTracks = timeline.tracks.filter((t) => t.role === "camera_reference");
   const audioTracks = timeline.tracks.filter((t) => t.role === "mix");
+  const hasProgram = !!program?.clips.length;
 
   return (
     <div className="timeline">
+      <div className="timeline-toolbar" role="toolbar" aria-label="timeline tools">
+        <button type="button" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+          Undo
+        </button>
+        <button type="button" onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)">
+          Redo
+        </button>
+        <span className="tl-sep" />
+        <button type="button" onClick={onSplit} disabled={!hasProgram} title="Split (S)">
+          ✂ Split
+        </button>
+        <button type="button" onClick={onTrimIn} disabled={selected === null} title="Trim in">
+          ⇥ In
+        </button>
+        <button type="button" onClick={onTrimOut} disabled={selected === null} title="Trim out">
+          ⇤ Out
+        </button>
+        <button
+          type="button"
+          onClick={onRippleDelete}
+          disabled={selected === null}
+          title="Delete ripple"
+        >
+          🗑 Delete
+        </button>
+        <button type="button" onClick={onDuplicate} disabled={selected === null} title="Duplicate (Ctrl+D)">
+          Duplicate
+        </button>
+        <span className="tl-sep" />
+        <button
+          type="button"
+          className={snap ? "on" : ""}
+          onClick={onToggleSnap}
+          title="Magnet snap"
+        >
+          Snap
+        </button>
+        <button type="button" onClick={onAddBookmark} disabled={!hasProgram} title="Bookmark playhead">
+          Bookmark
+        </button>
+        <span className="tl-sep" />
+        <button type="button" onClick={onSave} disabled={!dirty} title="Salva override">
+          Save
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          onClick={onReset}
+          disabled={busy || !hasProgram}
+          title="Rigenera da zero (ignora lock)"
+        >
+          Reset AI
+        </button>
+        {dirty && <span className="hint">unsaved</span>}
+        {!dirty && hasProgram && <span className="hint">locks 🔒 survive Analizza</span>}
+      </div>
+      {(bookmarks?.length ?? 0) > 0 && (
+        <div className="bookmark-row">
+          {bookmarks!.map((ms) => (
+            <button
+              key={ms}
+              type="button"
+              className="bookmark-chip"
+              onClick={() => onSeekBookmark?.(ms)}
+              title={`${Math.round(ms)}ms`}
+            >
+              ◆ {Math.round(ms / 100) / 10}s
+            </button>
+          ))}
+        </div>
+      )}
       <Ruler totalMs={totalMs} onSeek={onSeek} />
       <TrackRow
         label={TRACK_LABELS.program}
@@ -122,6 +291,11 @@ export function TimelineEditor({
           onSelect(i === selected ? null : i);
           onSeek?.(clip.timeline_in_ms);
         }}
+        onReorder={onReorder}
+        muted={!!mutedTracks?.program}
+        onToggleMute={() => onToggleMuteTrack?.("program")}
+        hidden={!!hiddenTracks?.program}
+        onToggleHide={() => onToggleHideTrack?.("program")}
       />
       {refTracks.map((t) => (
         <TrackRow
@@ -130,17 +304,30 @@ export function TimelineEditor({
           clips={t.clips}
           totalMs={totalMs}
           readOnly
+          muted={!!mutedTracks?.[t.id]}
+          onToggleMute={() => onToggleMuteTrack?.(t.id)}
+          hidden={!!hiddenTracks?.[t.id]}
+          onToggleHide={() => onToggleHideTrack?.(t.id)}
         />
       ))}
       {audioTracks.map((t) => (
-        <TrackRow key={t.id} label={TRACK_LABELS.mix} clips={t.clips} totalMs={totalMs} readOnly />
+        <TrackRow
+          key={t.id}
+          label={TRACK_LABELS.mix}
+          clips={t.clips}
+          totalMs={totalMs}
+          readOnly
+          muted={!!mutedTracks?.[t.id]}
+          onToggleMute={() => onToggleMuteTrack?.(t.id)}
+          hidden={!!hiddenTracks?.[t.id]}
+          onToggleHide={() => onToggleHideTrack?.(t.id)}
+        />
       ))}
       <div className="timeline-footer">
         <span className="hint">
-          {program?.clips.length ?? 0} clip · {Math.round(totalMs / 100) / 10}s · clicca una clip per
-          modificarla o spostare il playhead
+          {program?.clips.length ?? 0} clip · {Math.round(totalMs / 100) / 10}s · {cameras.length} cam
+          · drag per riordinare
         </span>
-        <span className="hint">{cameras.length} camere</span>
       </div>
     </div>
   );

@@ -1,0 +1,22 @@
+---
+description: Stella polare Shotloom — OpenCut-first, prodotto automatico
+alwaysApply: true
+---
+
+# Stella polare prodotto (reporter)
+
+> **2–4 camere in input → Shotloom elabora tutto da solo** (montaggio, sottotitoli, multi-piattaforma, traduzioni, export) → **poi, se sei precisino, raffini** con toolset **OpenCut** (effects, sound, sticker, transitions, …).
+
+## Metodologia refactor (obbligatoria)
+
+1. **Base = OpenCut** (struttura editor, tab tool, timeline) — non “Shotloom + skin CapCut”.
+2. **Adatta al job Shotloom**: automatico primario; tool OpenCut = raffinamento secondario.
+3. Tab Shotloom reali oggi: **Media / Captions / Settings**. Tab refine = stub onesti fino al porting (ADR **0006**, `docs/editor-tools.md`).
+4. Non dichiarare “OpenCut completo” finché manca il motore tool.
+5. Attribution MIT in README/docs. Issue **#44** · mappa **#45**.
+
+## Implicazioni
+
+- Flusso primario = **Analizza e monta**.
+- Feature Shotloom sempre veloci da raggiungere (header + tab Settings/Captions).
+- Ordine di lavoro: fasi 0→5 in **#45**. Non saltare shell/flusso primario per anticipare effetti.

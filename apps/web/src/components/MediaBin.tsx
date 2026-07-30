@@ -13,8 +13,8 @@ export function MediaBin({
   onUpload: (files: File[]) => void;
 }) {
   return (
-    <aside className="media-bin">
-      <h2>Media</h2>
+    <div className="media-bin media-bin-inner">
+      <h2>Clip progetto</h2>
       {cameras.length === 0 ? (
         <div className="empty">
           <p>Nessuna clip nel progetto.</p>
@@ -43,6 +43,6 @@ export function MediaBin({
         Le clip vengono copiate nella cartella del progetto e convertite in proxy veloci: i file
         originali restano dove sono.
       </small>
-    </aside>
+    </div>
   );
 }

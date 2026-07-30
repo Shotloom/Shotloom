@@ -4,7 +4,8 @@ Vedi anche PLAN.md sezioni 2–6.
 
 ## Confini
 
-- **apps/web** → solo presentazione + chiamate API (React servita da `services/api`)
+- **apps/web** → home / bootstrap (token, progetti, ingest) + chiamate API; build statica servita da `services/api`
+- **apps/studio** → editor OpenCut (fork MIT) + bridge Shotloom (`src/shotloom/`, `packages/shotloom-bridge`)
 - **services/api** → orchestrazione job, I/O HTTP/WS, serve la build statica della web app
 - **services/media** → FFmpeg exclusively
 - **services/analysis** → sync / ASR / VAD / scores / VLM
@@ -21,7 +22,7 @@ Import raw
   → analysis: asr
   → analysis: vad + scoring (+ vlm opz.)
   → edit: timeline per piattaforma
-  → (utente override in UI browser)
+  → (utente raffina in apps/studio OpenCut + Salva override)
   → media: export MP4 + SRT
 ```
 
@@ -40,3 +41,7 @@ Import raw
 | [0002](decisions/0002-runtime-docker-quantized.md) | Runtime Docker + modelli quantizzati RAM-first |
 | [0003](decisions/0003-ui-web-first.md) | UI web-first (niente Tauri/Electron in v1) |
 | [0004](decisions/0004-packaging-ffmpeg.md) | Packaging e licenza FFmpeg |
+| [0005](decisions/0005-single-cam-viewports.md) | Viewport single-cam |
+| [0006](decisions/0006-opencut-first-editor.md) | Editor OpenCut-first, prodotto Shotloom |
+
+Tool editor (tassonomia): [editor-tools.md](editor-tools.md).

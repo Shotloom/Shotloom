@@ -1,0 +1,26 @@
+---
+description: Ambiente test E2E remoto (VPS) — no tunnel SSH, accesso stabile
+alwaysApply: true
+---
+
+# Test E2E su VPS (Hetzner)
+
+## Non usare il tunnel SSH per test UI/E2E
+
+- **Vietato** proporre come setup standard: `ssh -L 127.0.0.1:8765:127.0.0.1:8765` (o varianti) per testare Shotloom dal browser sul PC.
+- Sul provider VPS dell’utente la sessione SSH **si disconnette da sola dopo ~10 minuti** → la UI perde API e artifact → `Failed to fetch`, PATCH settings non arrivati, falsi bug.
+- **Non** attribuire i fallimenti di test al «tunnel chiuso» senza evidenza; ma **non** istruire mai l’utente a rifare E2E solo tramite tunnel.
+
+## Cosa proporre invece
+
+1. **Accesso stabile al VPS** (issue GitHub **#39**): reverse proxy HTTPS + `SHOTLOOM_TOKEN` + firewall (solo IP tester), oppure bind controllato — non `SHOTLOOM_AUTOTOKEN=1` su internet.
+2. **Verifiche senza browser sul PC**: comandi **sul server** (`curl` su `127.0.0.1:8765`, token da `/v1/session-token` solo se `SHOTLOOM_AUTOTOKEN=1` in staging), `docker compose logs api`, ispezione `SHOTLOOM_PROJECTS_DIR`.
+3. **Test locale** su macchina dev con `./scripts/bootstrap.sh` e `http://127.0.0.1:8765` (NFR5: compose bind `127.0.0.1` è corretto in locale, non equivale a esporre il VPS).
+
+## Default deploy
+
+`deploy/compose.yml` mappa `127.0.0.1:8765` **sul host VPS** — l’IP pubblico **non** serve Shotloom finché non si configura esposizione esplicita (#39).
+
+## Issue correlate
+
+#39 (infra test remoto) · #38 (artifact Content-Length) · #37 (multi-piattaforma/teaser — distinguere bug prodotto da rete instabile)

@@ -70,6 +70,21 @@ def test_list_projects(client: TestClient, tmp_path: Path, monkeypatch: pytest.M
     assert all({"id", "name", "dir", "cameras"} <= set(p) for p in projects)
 
 
+def test_create_project_by_name(client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#40: POST /v1/projects con solo name — niente path dal client."""
+    monkeypatch.setenv("SHOTLOOM_PROJECTS_DIR", str(tmp_path))
+    resp = client.post("/v1/projects", json={"name": "Intervista Obama"}, headers=AUTH)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["name"] == "Intervista Obama"
+    assert (tmp_path / "intervista-obama" / "project.json").is_file()
+    assert body["id"]
+    # seconda creazione stesso nome → slug-2
+    resp2 = client.post("/v1/projects", json={"name": "Intervista Obama"}, headers=AUTH)
+    assert resp2.status_code == 200
+    assert (tmp_path / "intervista-obama-2" / "project.json").is_file()
+
+
 def test_create_and_get_project(client: TestClient, tmp_path: Path) -> None:
     project_id = _register(client, tmp_path / "proj")
     resp = client.get(f"/v1/projects/{project_id}", headers=AUTH)
