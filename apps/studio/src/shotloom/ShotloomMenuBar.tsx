@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useEffect, useState } from "react";
 import {
+	CANVAS_BY_PLATFORM,
 	createShotloomApi,
 	getShotloomPlatform,
 	getShotloomToken,
@@ -37,13 +38,6 @@ import {
 } from "@/shotloom/bridge";
 import { useEditor } from "@/editor/use-editor";
 import { toast } from "sonner";
-
-const CANVAS_BY_PLATFORM: Record<ShotloomPlatform, { width: number; height: number }> = {
-	youtube: { width: 1920, height: 1080 },
-	facebook: { width: 1920, height: 1080 },
-	tiktok: { width: 1080, height: 1920 },
-	instagram: { width: 1080, height: 1920 },
-};
 
 export function ShotloomMenuBar({ projectId }: { projectId: string | null }) {
 	const editor = useEditor();

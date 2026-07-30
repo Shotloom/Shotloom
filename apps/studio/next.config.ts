@@ -4,6 +4,23 @@ import { withBotId } from "botid/next/config";
 import { withContentCollections } from "@content-collections/next";
 
 const SHOTLOOM_API = process.env.SHOTLOOM_API_URL ?? "http://127.0.0.1:8765";
+// Home Shotloom raggiungibile dal browser (apps/web, servita dall'API). In Docker
+// dietro proxy va impostata all'host pubblico; in locale coincide con l'API.
+const SHOTLOOM_HOME = process.env.SHOTLOOM_HOME_URL ?? "http://127.0.0.1:8765";
+// Route "marketing" native di OpenCut: nell'amalgama Shotloom NON sono un ingresso
+// valido → rimandano alla home Shotloom. L'app vera (/editor, /shotloom) è esclusa.
+const OPENCUT_MARKETING = [
+	"/",
+	"/blog",
+	"/brand",
+	"/changelog",
+	"/contributors",
+	"/privacy",
+	"/projects",
+	"/roadmap",
+	"/sponsors",
+	"/terms",
+];
 
 const nextConfig: NextConfig = {
 	compiler: {
@@ -28,6 +45,13 @@ const nextConfig: NextConfig = {
 				destination: `${SHOTLOOM_API}/v1/:path*`,
 			},
 		];
+	},
+	async redirects() {
+		return OPENCUT_MARKETING.map((source) => ({
+			source,
+			destination: SHOTLOOM_HOME,
+			permanent: false,
+		}));
 	},
 	images: {
 		remotePatterns: [

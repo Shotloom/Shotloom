@@ -68,6 +68,23 @@ def _viewport_geom(profile: PlatformProfile, crop: Crop) -> str:
     return f"{pre},{fit},setsar=1,format=yuv420p"
 
 
+def _fill_crop_geom(profile: PlatformProfile, crop: Crop) -> str:
+    """Pre-crop del rect + scale che RIEMPIE il frame (no pad). Per crop la cui forma
+    combacia con l'aspect del target (smart 9:16, #19/#45): identico a ciò che il preview
+    OpenCut rende via transform (scale+position) → anteprima == export, WYSIWYG."""
+    pre = f"crop=in_w*{crop.w:.4f}:in_h*{crop.h:.4f}:in_w*{crop.x:.4f}:in_h*{crop.y:.4f}"
+    return f"{pre},scale={profile.width}:{profile.height},setsar=1,format=yuv420p"
+
+
+def _crop_fills_frame(crop: Crop, src_w: int, src_h: int, target_ar: float) -> bool:
+    """True se il rect, portato nel frame, ha (quasi) lo stesso aspect del target: allora
+    lo si può far RIEMPIRE senza deformare (smart crop). Altrimenti va in letterbox (#18)."""
+    if crop.h <= 0 or src_h <= 0:
+        return False
+    out_ar = (crop.w * src_w) / (crop.h * src_h)
+    return abs(out_ar - target_ar) <= 0.02 * target_ar
+
+
 def _subtitle_style(profile: PlatformProfile) -> str:
     """Stile libass per l'SRT bruciato (#3), con safe area per formato.
 
@@ -262,11 +279,26 @@ def export_project(
     labels: list[str] = []
     geom = _fit_geometry(profile)
     smart = profile.aspect == "9:16"  # crop verticale che segue il volto (#19)
+    target_ar = profile.width / profile.height
+    src_dims: dict[str, tuple[int, int]] = {}
+
+    def dims(cam_id: str) -> tuple[int, int]:
+        if cam_id not in src_dims:
+            info = probe(cam_paths[cam_id])
+            src_dims[cam_id] = (info.width, info.height)
+        return src_dims[cam_id]
+
     for i, clip in enumerate(program.clips):
         n = idx(clip.camera_id)
         viewport = clip.meta.crop if clip.meta else None
-        if viewport is not None:  # single-cam viewport (#18): rispetta il crop del clip
-            clip_geom = _viewport_geom(profile, viewport)
+        if viewport is not None:  # crop scritto nella timeline
+            sw, sh = dims(clip.camera_id)
+            if _crop_fills_frame(viewport, sw, sh, target_ar):
+                # smart 9:16 (#19/#45): riempie il frame ⇒ identico al preview OpenCut
+                clip_geom = _fill_crop_geom(profile, viewport)
+            else:
+                # viewport single-cam (#18): aspect del sorgente preservato, letterbox
+                clip_geom = _viewport_geom(profile, viewport)
         elif smart:
             cx = crop_center_x(cam_paths[clip.camera_id], clip.src_in_ms, clip.src_out_ms)
             clip_geom = _smart_crop_geom(profile, cx)

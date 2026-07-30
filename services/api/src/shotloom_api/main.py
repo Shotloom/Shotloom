@@ -26,6 +26,7 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
@@ -79,8 +80,9 @@ def _project_dir(project_id: str) -> Path:
 
 
 class CreateProjectRequest(BaseModel):
-    dir: str
+    # #40: nome obbligatorio per utenti; dir opzionale solo power-user / legacy
     name: str | None = None
+    dir: str | None = None
 
 
 class ImportRequest(BaseModel):
@@ -129,6 +131,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Shotloom API", version="0.1.0", lifespan=lifespan)
+
+# CORS: lo studio OpenCut (apps/studio, porta diversa in dev) chiama l'API cross-origin.
+# In prod stanno dietro lo stesso host (proxy), ma in locale sono origini diverse. Il
+# token viaggia in header Authorization → serve il preflight. Solo localhost/127.0.0.1.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
@@ -180,8 +192,25 @@ def list_projects_ep() -> dict[str, Any]:
 
 @app.post("/v1/projects", dependencies=[Depends(require_token)])
 def create_project_ep(body: CreateProjectRequest) -> dict[str, Any]:
-    project = registry.register(body.dir, body.name)
-    return {"id": str(project.id), "dir": body.dir, "name": project.name}
+    """Crea/apri progetto. Preferito: solo `name` → cartella sotto SHOTLOOM_PROJECTS_DIR (#40)."""
+    from .projects import allocate_project_dir
+
+    if body.dir:
+        project_dir = body.dir
+        project = registry.register(project_dir, body.name)
+    else:
+        name = (body.name or "").strip()
+        if not name:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "serve un nome progetto (o dir per power-user)",
+            )
+        try:
+            project_dir = str(allocate_project_dir(name))
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        project = registry.register(project_dir, name)
+    return {"id": str(project.id), "dir": str(project_dir), "name": project.name}
 
 
 @app.get("/v1/projects/{project_id}", dependencies=[Depends(require_token)])
@@ -327,6 +356,9 @@ def artifact(project_id: str, relpath: str) -> FileResponse:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "path non consentito")
     path = (project_dir / relpath).resolve()
     if not path.is_relative_to(project_dir.resolve()) or not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "artifact non trovato")
+    # mai servire file temporanei di export (#38)
+    if path.name.endswith(".tmp"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "artifact non trovato")
     return FileResponse(path)
 

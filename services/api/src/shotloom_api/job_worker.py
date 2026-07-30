@@ -56,12 +56,18 @@ def _asr(project_dir: Path, params: dict[str, str]) -> None:
 
 def _build_edit(project_dir: Path, params: dict[str, str]) -> None:
     platforms = params.get("platforms")
+    names = platforms.split(",") if platforms else None
     build_timelines(
         project_dir,
-        platforms.split(",") if platforms else None,
+        names,
         reset=params.get("reset") == "1",
         audio_mode=params.get("audio_mode"),
     )
+    # crop 9:16 sul volto scritto NELLA timeline (fonte unica preview+export, #45 WYSIWYG):
+    # shotloom_media ha cv2/crop_center_x; shotloom_edit no, quindi annota qui dopo il build.
+    from shotloom_media.smartcrop import annotate_smart_crops
+
+    annotate_smart_crops(project_dir, names)
 
 
 def _export(project_dir: Path, params: dict[str, str]) -> None:

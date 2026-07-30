@@ -54,7 +54,101 @@ function videoParams() {
 	return buildDefaultParamValues(getBuiltInElementParams({ type: "video" }));
 }
 
-function bridgeClipToVideoElement(clip: BridgeClip): VideoElement {
+/** Canvas canonico per piattaforma (deve combaciare con quello applicato dalla UI). */
+export const CANVAS_BY_PLATFORM: Record<
+	ShotloomPlatform,
+	{ width: number; height: number }
+> = {
+	youtube: { width: 1920, height: 1080 },
+	facebook: { width: 1920, height: 1080 },
+	tiktok: { width: 1080, height: 1920 },
+	instagram: { width: 1080, height: 1920 },
+};
+
+/** Contesto per mappare crop↔transform: canvas della piattaforma + dimensioni sorgente. */
+type BridgeBuildCtx = {
+	canvas: { width: number; height: number };
+	assetDims: Map<string, { width: number; height: number }>;
+};
+
+const CROP_UNIFORM_EPS = 0.02; // tolleranza per accettare uno scale "uniforme"
+
+/**
+ * `meta.crop` (rect 0..1 sul sorgente) → transform OpenCut che riempie il canvas
+ * mostrando esattamente quel rect (stesso modello del compositor: contain baseline
+ * `k=min(CW/SW,CH/SH)`, scale moltiplica, position in px dal centro; il resto è clippato
+ * dal canvas). WYSIWYG (#45): il preview rende lo stesso crop dell'export `_viewport_geom`.
+ *
+ * Ritorna null se non c'è crop o se il crop NON ha l'aspect del canvas (scale non uniforme
+ * = deformazione): meglio nessun crop nel preview che un'immagine stirata. Lo smart-crop
+ * 9:16 ha per costruzione aspect == canvas → scale uniforme → sempre applicato.
+ */
+function cropToTransform({
+	crop,
+	canvas,
+	source,
+}: {
+	crop: { x: number; y: number; w: number; h: number };
+	canvas: { width: number; height: number };
+	source: { width: number; height: number };
+}): { scaleX: number; scaleY: number; positionX: number; positionY: number } | null {
+	const { width: CW, height: CH } = canvas;
+	const { width: SW, height: SH } = source;
+	if (crop.w <= 0 || crop.h <= 0 || SW <= 0 || SH <= 0) return null;
+	const k = Math.min(CW / SW, CH / SH);
+	const scaleX = CW / (crop.w * SW * k);
+	const scaleY = CH / (crop.h * SH * k);
+	if (Math.abs(scaleX - scaleY) / Math.max(scaleX, scaleY) > CROP_UNIFORM_EPS) {
+		return null; // crop non conforme all'aspect del canvas → non deformare
+	}
+	const positionX = CW * ((0.5 - crop.x) / crop.w - 0.5);
+	const positionY = CH * ((0.5 - crop.y) / crop.h - 0.5);
+	// crop identità (nessuna trasformazione utile) → default
+	if (
+		Math.abs(scaleX - 1) < 1e-3 &&
+		Math.abs(scaleY - 1) < 1e-3 &&
+		Math.abs(positionX) < 0.5 &&
+		Math.abs(positionY) < 0.5
+	) {
+		return null;
+	}
+	return { scaleX, scaleY, positionX, positionY };
+}
+
+/** Inverso di cropToTransform: transform corrente dell'elemento → `meta.crop`.
+ * Serve al round-trip: se l'utente sposta/zooma un clip in OpenCut, la modifica torna
+ * nella timeline e finisce in export. Ritorna null se il transform è identità (nessun crop). */
+function transformToCrop({
+	params,
+	canvas,
+	source,
+}: {
+	params: Record<string, unknown>;
+	canvas: { width: number; height: number };
+	source: { width: number; height: number };
+}): { x: number; y: number; w: number; h: number } | null {
+	const num = (v: unknown, fb: number) => (typeof v === "number" ? v : fb);
+	const scaleX = num(params["transform.scaleX"], 1);
+	const scaleY = num(params["transform.scaleY"], 1);
+	const positionX = num(params["transform.positionX"], 0);
+	const positionY = num(params["transform.positionY"], 0);
+	const { width: CW, height: CH } = canvas;
+	const { width: SW, height: SH } = source;
+	if (SW <= 0 || SH <= 0 || scaleX <= 0 || scaleY <= 0) return null;
+	const k = Math.min(CW / SW, CH / SH);
+	const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+	const round4 = (v: number) => Math.round(v * 1e4) / 1e4;
+	const w = clamp01(CW / (scaleX * SW * k));
+	const h = clamp01(CH / (scaleY * SH * k));
+	const x = clamp01(0.5 - w * (positionX / CW + 0.5));
+	const y = clamp01(0.5 - h * (positionY / CH + 0.5));
+	if (x < 1e-3 && y < 1e-3 && Math.abs(w - 1) < 1e-3 && Math.abs(h - 1) < 1e-3) {
+		return null; // identità → nessun crop
+	}
+	return { x: round4(x), y: round4(y), w: round4(w), h: round4(h) };
+}
+
+function bridgeClipToVideoElement(clip: BridgeClip, ctx?: BridgeBuildCtx): VideoElement {
 	const id = generateUUID();
 	clipMetaByElementId.set(id, {
 		cameraId: clip.cameraId,
@@ -65,6 +159,21 @@ function bridgeClipToVideoElement(clip: BridgeClip): VideoElement {
 		srcInMs: clip.srcInMs,
 		srcOutMs: clip.srcOutMs,
 	});
+	const params = videoParams();
+	// crop 9:16 → transform OpenCut: il preview mostra ESATTAMENTE ciò che esporterà
+	// (persona zoomata a riempire il verticale), stesso rect dell'export (#45 WYSIWYG).
+	if (clip.crop && ctx) {
+		const source = ctx.assetDims.get(clip.mediaId);
+		const t = source
+			? cropToTransform({ crop: clip.crop, canvas: ctx.canvas, source })
+			: null;
+		if (t) {
+			params["transform.scaleX"] = t.scaleX;
+			params["transform.scaleY"] = t.scaleY;
+			params["transform.positionX"] = t.positionX;
+			params["transform.positionY"] = t.positionY;
+		}
+	}
 	return {
 		id,
 		type: "video",
@@ -77,11 +186,11 @@ function bridgeClipToVideoElement(clip: BridgeClip): VideoElement {
 		sourceDuration: msToMediaTime(clip.srcOutMs),
 		isSourceAudioEnabled: true,
 		hidden: false,
-		params: videoParams(),
+		params,
 	};
 }
 
-function videoElementToBridgeClip(el: VideoElement): BridgeClip {
+function videoElementToBridgeClip(el: VideoElement, ctx?: BridgeBuildCtx): BridgeClip {
 	const meta = clipMetaByElementId.get(el.id);
 	const startMs = mediaTimeToMs(el.startTime);
 	const durationMs = mediaTimeToMs(el.duration);
@@ -98,6 +207,17 @@ function videoElementToBridgeClip(el: VideoElement): BridgeClip {
 			? el.mediaId.slice("shotloom:".length)
 			: el.name.split(" ")[0] || "cam");
 
+	// round-trip: il crop lo derivo dal transform CORRENTE dell'elemento (se l'utente lo
+	// ha spostato/zoomato la modifica esce in export). Senza ctx (o media ignoto) tengo
+	// il crop originale memorizzato.
+	let crop = meta?.crop ?? null;
+	if (ctx) {
+		const source = ctx.assetDims.get(el.mediaId);
+		if (source) {
+			crop = transformToCrop({ params: el.params, canvas: ctx.canvas, source });
+		}
+	}
+
 	return {
 		id: el.id,
 		cameraId,
@@ -109,17 +229,20 @@ function videoElementToBridgeClip(el: VideoElement): BridgeClip {
 		srcOutMs: Math.max(srcOutMs, srcInMs + durationMs),
 		userLocked: meta?.userLocked ?? false,
 		reason: meta?.reason ?? null,
-		crop: meta?.crop ?? null,
+		crop,
 		aiGenerated: meta?.aiGenerated ?? true,
 	};
 }
 
-export function bridgeSceneToSceneTracks(scene: BridgeScene): SceneTracks {
+export function bridgeSceneToSceneTracks(
+	scene: BridgeScene,
+	ctx?: BridgeBuildCtx,
+): SceneTracks {
 	const main: VideoTrack = {
 		id: generateUUID(),
 		name: MAIN_TRACK_NAME,
 		type: "video",
-		elements: scene.program.map(bridgeClipToVideoElement),
+		elements: scene.program.map((c) => bridgeClipToVideoElement(c, ctx)),
 		muted: false,
 		hidden: false,
 	};
@@ -128,7 +251,7 @@ export function bridgeSceneToSceneTracks(scene: BridgeScene): SceneTracks {
 		id: generateUUID(),
 		name: `Ref ${ref.cameraId}`,
 		type: "video" as const,
-		elements: ref.clips.map(bridgeClipToVideoElement),
+		elements: ref.clips.map((c) => bridgeClipToVideoElement(c, ctx)),
 		muted: true,
 		hidden: true,
 	}));
@@ -145,17 +268,18 @@ export function sceneTracksToBridgeScene(
 	platform: ShotloomPlatform,
 	fps = 30,
 	schemaVersion = "1.0",
+	ctx?: BridgeBuildCtx,
 ): BridgeScene {
 	const program = tracks.main.elements
 		.filter((e): e is VideoElement => e.type === "video")
-		.map(videoElementToBridgeClip);
+		.map((e) => videoElementToBridgeClip(e, ctx));
 
 	const references = tracks.overlay
 		.filter((t): t is VideoTrack => t.type === "video")
 		.map((t, i) => {
 			const clips = t.elements
 				.filter((e): e is VideoElement => e.type === "video")
-				.map(videoElementToBridgeClip);
+				.map((e) => videoElementToBridgeClip(e, ctx));
 			const cameraId = clips[0]?.cameraId ?? `ref_${i}`;
 			return {
 				cameraId,
@@ -172,6 +296,24 @@ export function sceneTracksToBridgeScene(
 		references,
 		audio: [],
 	};
+}
+
+/** Dimensioni sorgente per media id (per la matematica crop↔transform). */
+function assetDimsMap(
+	editor: EditorCore,
+): Map<string, { width: number; height: number }> {
+	const dims = new Map<string, { width: number; height: number }>();
+	for (const a of editor.media.getAssets()) {
+		if (
+			typeof a.width === "number" &&
+			typeof a.height === "number" &&
+			a.width > 0 &&
+			a.height > 0
+		) {
+			dims.set(a.id, { width: a.width, height: a.height });
+		}
+	}
+	return dims;
 }
 
 export async function registerProxyMedia({
@@ -287,6 +429,7 @@ export async function loadShotloomPlatformsIntoEditor({
 		shotloomProjectId,
 		cameraIds: cams,
 	});
+	const assetDims = assetDimsMap(editor); // dopo la registrazione: dims disponibili
 
 	// 3. una scena per piattaforma (riusa la scena "Main" iniziale per la prima)
 	const platformNames = Object.values(PLATFORM_SCENE_NAME);
@@ -306,7 +449,10 @@ export async function loadShotloomPlatformsIntoEditor({
 		}
 		await editor.scenes.switchToScene({ sceneId });
 		const scene = applyMediaIdMap(shotloomTimelineToScene(tl), mediaMap);
-		editor.scenes.updateSceneTracks({ tracks: bridgeSceneToSceneTracks(scene) });
+		// crop→transform con il canvas della PIATTAFORMA (non quello corrente del progetto):
+		// così l'anteprima di ogni scena mostra il crop giusto quando è attiva.
+		const ctx: BridgeBuildCtx = { canvas: CANVAS_BY_PLATFORM[platform], assetDims };
+		editor.scenes.updateSceneTracks({ tracks: bridgeSceneToSceneTracks(scene, ctx) });
 	}
 
 	// 4. attiva la scena della piattaforma corrente (o la prima caricata)
@@ -355,7 +501,11 @@ export async function loadShotloomTimelineIntoEditor({
 
 	let scene = shotloomTimelineToScene(tl);
 	scene = applyMediaIdMap(scene, mediaMap);
-	const tracks = bridgeSceneToSceneTracks(scene);
+	const ctx: BridgeBuildCtx = {
+		canvas: CANVAS_BY_PLATFORM[platform],
+		assetDims: assetDimsMap(editor),
+	};
+	const tracks = bridgeSceneToSceneTracks(scene, ctx);
 	editor.scenes.updateSceneTracks({ tracks });
 
 	return {
@@ -379,7 +529,13 @@ export async function saveEditorTimelineToShotloom({
 	}
 
 	const platform = getShotloomPlatform();
-	const bridge = sceneTracksToBridgeScene(active.tracks, platform);
+	// round-trip WYSIWYG: il crop viene riletto dal transform corrente dei clip → le
+	// modifiche fatte in OpenCut (spostare/zoomare) finiscono nella timeline esportata.
+	const ctx: BridgeBuildCtx = {
+		canvas: CANVAS_BY_PLATFORM[platform],
+		assetDims: assetDimsMap(editor),
+	};
+	const bridge = sceneTracksToBridgeScene(active.tracks, platform, 30, "1.0", ctx);
 	const timeline = sceneToShotloomTimeline(bridge);
 	const api = createShotloomApi();
 	await api.putTimeline(shotloomProjectId, platform, timeline);

@@ -21,6 +21,7 @@ export {
 } from "@shotloom/bridge";
 
 export {
+	CANVAS_BY_PLATFORM,
 	loadShotloomTimelineIntoEditor,
 	loadShotloomPlatformsIntoEditor,
 	switchToPlatformScene,
