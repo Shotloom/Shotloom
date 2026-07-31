@@ -1132,11 +1132,14 @@ button:disabled {
 }
 
 .preview-wrap {
-  flex: 0 0 auto;
+  /* riempie lo spazio rimasto nella colonna (dopo le thumbnail), così il monitor ha
+     un'altezza DEFINITA e lo schermo aspect-locked ci sta completo invece di crescere
+     a dismisura o farsi tagliare */
+  flex: 1 1 0;
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-height: 220px;
 }
 
 .preview-toggle {
@@ -1190,12 +1193,17 @@ button:disabled {
   box-shadow: 0 6px 30px rgba(0, 0, 0, 0.5);
 }
 
+/* Tetto d'altezza esplicito: il contenitore preview non ha altezza definita, quindi
+   senza questo lo schermo 9:16 cresceva in base alla larghezza (width*16/9) e sforava
+   enorme. Il cap in vh lo tiene sempre dentro l'area, poi max-width:100% fa il resto. */
 .screen.v169 {
   aspect-ratio: 16 / 9;
+  max-height: 52vh;
 }
 
 .screen.v916 {
   aspect-ratio: 9 / 16;
+  max-height: 52vh;
 }
 
 .screen video {
