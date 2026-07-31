@@ -11,7 +11,9 @@ services:
       dockerfile: deploy/Dockerfile
     image: shotloom-api:dev
     ports:
-      - "127.0.0.1:${SHOTLOOM_PORT:-8765}:8000"
+      # bind localhost di default (dev); su un server metti SHOTLOOM_BIND= (vuoto) nel
+      # .env per esporre su tutte le interfacce (IP pubblico)
+      - "${SHOTLOOM_BIND-127.0.0.1:}${SHOTLOOM_PORT:-8765}:8000"
     environment:
       # Se vuoto, l'API genera un token casuale a ogni avvio (vedi log del container)
       SHOTLOOM_TOKEN: ${SHOTLOOM_TOKEN:-}
@@ -41,7 +43,7 @@ services:
       dockerfile: apps/studio/Dockerfile
     image: shotloom-studio:dev
     ports:
-      - "127.0.0.1:${SHOTLOOM_STUDIO_PORT:-3000}:3000"
+      - "${SHOTLOOM_BIND-127.0.0.1:}${SHOTLOOM_STUDIO_PORT:-3000}:3000"
     environment:
       # rewrite server-side /v1 → API sulla rete compose
       SHOTLOOM_API_URL: http://api:8000
