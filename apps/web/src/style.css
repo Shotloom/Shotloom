@@ -1,17 +1,29 @@
 :root {
   color-scheme: dark;
-  --bg: #0d1015;
-  --panel: #161b24;
-  --panel-2: #1c2330;
-  --border: #2a3242;
-  --text: #e8ebf1;
-  --muted: #8b93a5;
-  --accent: #4da3ff;
-  --ok: #51cf8a;
+  --bg: #0b0d12;
+  --panel: #14171f;
+  --panel-2: #1b1f29;
+  --raise: #232936;
+  --border: #262d3a;
+  --border-soft: #1e2430;
+  --text: #f3f5fa;
+  --muted: #8b94a7;
+  --muted-2: #626c80;
+  /* accento coral-flare: usato SOLO per azione primaria + stati attivi (non ovunque) */
+  --accent: #ff5b45;
+  --accent-2: #ff3d8b;
+  --grad: linear-gradient(135deg, var(--accent), var(--accent-2));
+  --ok: #3ddc97;
+  --wip: #ffc24b;
   --error: #ff6b6b;
-  --cam-a: #4da3ff;
-  --cam-b: #51cf8a;
+  --cam-a: #4f86e6;
+  --cam-b: #49c69b;
   --cam-c: #ffa94d;
+  --r-s: 8px;
+  --r: 12px;
+  --r-l: 16px;
+  --shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+  --glow: 0 0 0 1px rgba(255, 91, 69, 0.5), 0 8px 26px -8px rgba(255, 61, 139, 0.4);
 }
 
 * {
@@ -54,9 +66,13 @@ button {
   cursor: pointer;
 }
 
-button.primary,
-button:not(.ghost):not(.pipeline-btn):not(.clip) {
+/* coral SOLO sull'azione primaria; gli altri bottoni bordo neutro (le card
+   piattaforma sono escluse: usano le loro regole, attiva = coral) */
+button.primary {
   border-color: var(--accent);
+}
+button:not(.ghost):not(.pipeline-btn):not(.clip):not(.platform-card) {
+  border-color: var(--border);
 }
 
 button:disabled {
@@ -591,20 +607,28 @@ button:disabled {
   border: 1px solid var(--border);
   background: var(--panel-2);
   color: var(--text);
-  border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 0.78rem;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .topbar-cta.pipeline {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
 }
 
+/* Esporta = azione primaria: gradiente coral (l'unico punto davvero bold) */
 .topbar-cta.export {
-  font-weight: 600;
+  border: none;
+  color: #fff;
+  background: var(--grad);
+  box-shadow: var(--glow);
+}
+.topbar-cta.export:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 .topbar-cta:disabled {
