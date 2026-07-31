@@ -359,6 +359,49 @@ button:disabled {
   padding: 6px 8px;
 }
 
+/* pannello stile sottotitoli (#3/#45) */
+.sub-style {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  margin: 2px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r, 12px);
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel-2));
+}
+.sub-style-head {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-2, var(--muted));
+}
+.swatches {
+  display: flex;
+  gap: 8px;
+}
+.swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.swatch.on {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.sub-preview {
+  margin-top: 2px;
+  height: 62px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(120deg, #2b2f3a, #3a2f34);
+  overflow: hidden;
+}
+
 .tool-subblock {
   display: flex;
   flex-direction: column;

@@ -25,7 +25,7 @@ import { MediaBin } from "./components/MediaBin";
 import { Preview } from "./components/Preview";
 import { PlatformHub, type PlatformStatus } from "./components/PlatformHub";
 import { ToolsRail, type ToolTab } from "./components/ToolsRail";
-import { CaptionsTool } from "./components/tools/CaptionsTool";
+import { CaptionsTool, type SubStyle } from "./components/tools/CaptionsTool";
 import { SettingsTool } from "./components/tools/SettingsTool";
 import { TimelineEditor } from "./components/TimelineEditor";
 import { Inspector } from "./components/Inspector";
@@ -355,6 +355,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [audioMode, setAudioMode] = useState("ref"); // sorgente audio del montaggio (#2)
   const [subLang, setSubLang] = useState("source"); // lingua sottotitoli; "source" = come parlato (#3)
   const [subMode, setSubMode] = useState("burn"); // off / sidecar (.srt) / burn (nel video, default: sottotitoli visibili su ogni social) (#3)
+  const [subStyle, setSubStyle] = useState<SubStyle>({}); // aspetto sottotitoli bruciati (#3/#45)
   const [subsReady, setSubsReady] = useState(false); // sottotitoli tradotti pronti (#3)
   // durata/teaser per piattaforma (#30): { tiktok: { mode, target_ms } }
   const [durations, setDurations] = useState<Record<string, { mode: string; target_ms: number | null }>>({});
@@ -435,6 +436,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     if (s?.audio_mode) setAudioMode(s.audio_mode);
     if (s?.subtitles_mode) setSubMode(s.subtitles_mode);
     setSubLang(s?.subtitle_language ?? "source");
+    setSubStyle((s?.subtitle_style as SubStyle) ?? {});
     if (project?.cameras) {
       setCamRoles(Object.fromEntries(project.cameras.map((c) => [c.id, c.edit_role ?? ""])));
     }
@@ -447,6 +449,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     audio_mode?: string | null;
     subtitles_mode?: string | null;
     subtitle_language?: string | null;
+    subtitle_style?: SubStyle | null;
   }) {
     void api.patchSettings(id, patch).catch((e) => setError(String(e)));
   }
@@ -1161,6 +1164,12 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
             subsReady={subsReady}
             captionReady={captionReady}
             platform={platform}
+            subStyle={subStyle}
+            onSubStyle={(patch) => {
+              const next = { ...subStyle, ...patch };
+              setSubStyle(next);
+              persistSetting({ subtitle_style: next });
+            }}
             onSubLang={(v) => {
               setSubLang(v);
               persistSetting({ subtitle_language: v === "source" ? null : v });
