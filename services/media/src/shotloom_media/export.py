@@ -346,7 +346,7 @@ def export_project(
 
     # --- sottotitoli (#3): off / sidecar (.srt a parte) / burn (stampati nel video) ---
     mode = subtitles_mode or (
-        project.settings.subtitles_mode.value if project.settings.subtitles_mode else "sidecar"
+        project.settings.subtitles_mode.value if project.settings.subtitles_mode else "burn"
     )
     # fonte sottotitoli: PRIMA la traccia scritta nella timeline (#45 → == preview),
     # poi in fallback l'SRT grezzo riallineato al montaggio (#30) per timeline vecchie.

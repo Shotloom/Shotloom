@@ -354,7 +354,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   const [asrLang, setAsrLang] = useState("auto"); // lingua parlato per l'ASR (#6)
   const [audioMode, setAudioMode] = useState("ref"); // sorgente audio del montaggio (#2)
   const [subLang, setSubLang] = useState("source"); // lingua sottotitoli; "source" = come parlato (#3)
-  const [subMode, setSubMode] = useState("sidecar"); // off / sidecar (.srt) / burn (nel video) (#3)
+  const [subMode, setSubMode] = useState("burn"); // off / sidecar (.srt) / burn (nel video, default: sottotitoli visibili su ogni social) (#3)
   const [subsReady, setSubsReady] = useState(false); // sottotitoli tradotti pronti (#3)
   // durata/teaser per piattaforma (#30): { tiktok: { mode, target_ms } }
   const [durations, setDurations] = useState<Record<string, { mode: string; target_ms: number | null }>>({});
