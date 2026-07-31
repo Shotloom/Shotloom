@@ -1325,6 +1325,33 @@ button:disabled {
   position: relative; /* per il playhead */
 }
 
+/* traccia sottotitoli (#3/#45): clip posizionate in assoluto per tempo, mostrano il testo */
+.sub-clip {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  background: color-mix(in srgb, #ff5b45 24%, var(--panel));
+  border: 1px solid color-mix(in srgb, #ff5b45 55%, transparent);
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 0.66rem;
+  font-weight: 500;
+  overflow: hidden;
+  z-index: 2;
+}
+.sub-clip > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sub-clip:hover {
+  background: color-mix(in srgb, #ff5b45 38%, var(--panel));
+}
+
 .ruler {
   display: grid;
   grid-template-columns: 110px 1fr;

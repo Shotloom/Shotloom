@@ -5,7 +5,57 @@ const TRACK_LABELS: Record<string, string> = {
   program: "Montaggio",
   camera_reference: "Sorgente",
   mix: "Audio",
+  subtitles: "Sottotitoli",
 };
+
+/** Traccia sottotitoli: clip posizionate in ASSOLUTO per tempo timeline (hanno gap,
+ * a differenza del montaggio contiguo) e mostrano il testo, non la camera. */
+function SubtitleTrack({
+  label,
+  clips,
+  totalMs,
+  playheadMs,
+  onSeek,
+}: {
+  label: string;
+  clips: Clip[];
+  totalMs: number;
+  playheadMs?: number | null;
+  onSeek?: (ms: number) => void;
+}) {
+  return (
+    <div className="track subtitle-track">
+      <div className="track-label" title={label}>
+        <span>{label}</span>
+      </div>
+      <div className="track-clips">
+        {playheadMs != null && totalMs > 0 && (
+          <div className="playhead" style={{ left: `${(playheadMs / totalMs) * 100}%` }} />
+        )}
+        {clips.length === 0 && <span className="hint">—</span>}
+        {clips.map((clip, i) => {
+          const left = totalMs > 0 ? (clip.timeline_in_ms / totalMs) * 100 : 0;
+          const width =
+            totalMs > 0
+              ? Math.max(1.2, ((clip.timeline_out_ms - clip.timeline_in_ms) / totalMs) * 100)
+              : 5;
+          return (
+            <button
+              key={`sub-${clip.timeline_in_ms}-${i}`}
+              type="button"
+              className="sub-clip"
+              style={{ left: `${left}%`, width: `${width}%` }}
+              title={clip.text ?? ""}
+              onClick={() => onSeek?.(clip.timeline_in_ms)}
+            >
+              <span>{clip.text}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function Ruler({ totalMs, onSeek }: { totalMs: number; onSeek?: (ms: number) => void }) {
   const secs = Math.max(1, Math.round(totalMs / 1000));
@@ -204,6 +254,7 @@ export function TimelineEditor({
     ? program.clips.reduce((acc, c) => acc + (c.src_out_ms - c.src_in_ms), 0)
     : 0;
   const refTracks = timeline.tracks.filter((t) => t.role === "camera_reference");
+  const subTrack = timeline.tracks.find((t) => t.role === "subtitles" && t.clips.length);
   const audioTracks = timeline.tracks.filter((t) => t.role === "mix");
   const hasProgram = !!program?.clips.length;
 
@@ -310,6 +361,15 @@ export function TimelineEditor({
           onToggleHide={() => onToggleHideTrack?.(t.id)}
         />
       ))}
+      {subTrack && (
+        <SubtitleTrack
+          label={TRACK_LABELS.subtitles}
+          clips={subTrack.clips}
+          totalMs={totalMs}
+          playheadMs={playheadMs}
+          onSeek={onSeek}
+        />
+      )}
       {audioTracks.map((t) => (
         <TrackRow
           key={t.id}
