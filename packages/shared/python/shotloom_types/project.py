@@ -57,6 +57,42 @@ class SubtitlesMode(Enum):
     NoneType_None = None
 
 
+class Size(StrEnum):
+    s = 's'
+    m = 'm'
+    l = 'l'
+
+
+class Box(StrEnum):
+    box = 'box'
+    outline = 'outline'
+    none = 'none'
+
+
+class Position(StrEnum):
+    bottom = 'bottom'
+    center = 'center'
+    top = 'top'
+
+
+class SubtitleStyle(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    font: str | None = 'Arial'
+    size: Size | None = 'm'
+    text_color: str | None = '#ffffff'
+    box: Box | None = Field(
+        default='box',
+        description='box opaco dietro il testo, solo contorno per contrasto, o niente.',
+    )
+    box_color: str | None = Field(
+        default='#000000',
+        description='colore del box o del contorno (contrasto col video).',
+    )
+    position: Position | None = 'bottom'
+
+
 class Mode(StrEnum):
     full = 'full'
     target = 'target'
@@ -158,6 +194,11 @@ class Settings(BaseModel):
     subtitle_language: str | None = Field(
         default=None,
         description='Lingua dei sottotitoli; se diversa dal parlato si traduce in locale. null/uguale = lingua del parlato.',
+    )
+    subtitle_style: SubtitleStyle | None = Field(
+        default=None,
+        description="Aspetto dei sottotitoli bruciati (#3/#45): font, dimensione, box/contorno per leggibilita', colore, posizione.",
+        title='SubtitleStyle',
     )
     durations: dict[str, Durations] | None = Field(
         default=None,

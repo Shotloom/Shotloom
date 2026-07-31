@@ -6,6 +6,24 @@
  */
 
 /**
+ * Aspetto dei sottotitoli bruciati (#3/#45): font, dimensione, box/contorno per leggibilita', colore, posizione.
+ */
+export type SubtitleStyle = {
+  font?: string;
+  size?: "s" | "m" | "l";
+  text_color?: string;
+  /**
+   * box opaco dietro il testo, solo contorno per contrasto, o niente.
+   */
+  box?: "box" | "outline" | "none";
+  /**
+   * colore del box o del contorno (contrasto col video).
+   */
+  box_color?: string;
+  position?: "bottom" | "center" | "top";
+} | null;
+
+/**
  * Progetto Shotloom (project.json).
  */
 export interface Project {
@@ -54,6 +72,7 @@ export interface ProjectSettings {
    * Lingua dei sottotitoli; se diversa dal parlato si traduce in locale. null/uguale = lingua del parlato.
    */
   subtitle_language?: string | null;
+  subtitle_style?: SubtitleStyle;
   /**
    * Durata del montaggio per piattaforma (#30): teaser/anteprima corta configurabile.
    */

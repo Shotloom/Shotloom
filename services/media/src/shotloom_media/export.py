@@ -17,7 +17,7 @@ from pathlib import Path
 
 from shotloom_edit.profiles import PROFILES, PlatformProfile
 from shotloom_types.io import load_project, ref_camera
-from shotloom_types.project import Project
+from shotloom_types.project import Project, SubtitleStyle
 from shotloom_types.timeline import Crop, Role, Timeline
 
 from .ffmpeg import FFMPEG, run_ffmpeg
@@ -85,20 +85,48 @@ def _crop_fills_frame(crop: Crop, src_w: int, src_h: int, target_ar: float) -> b
     return abs(out_ar - target_ar) <= 0.02 * target_ar
 
 
-def _subtitle_style(profile: PlatformProfile) -> str:
-    """Stile libass per l'SRT bruciato (#3), con safe area per formato.
+def _hex_to_ass(hex_color: str, alpha: str = "00") -> str:
+    """#RRGGBB → &HAABBGGRR (libass: alpha, blu, verde, rosso). Alpha 00 = opaco."""
+    h = (hex_color or "").lstrip("#")
+    if len(h) != 6:
+        return f"&H{alpha}FFFFFF"
+    return f"&H{alpha}{h[4:6]}{h[2:4]}{h[0:2]}".upper()
 
-    Fontsize/MarginV sono in unita' di script libass, riscalate sul video: valori
-    fini si tarano sulla macchina di export; qui bastano default leggibili.
+
+_SIZE_FACTOR = {"s": 0.82, "m": 1.0, "l": 1.25}
+_SUB_ALIGN = {"bottom": 2, "center": 5, "top": 8}
+
+
+def _subtitle_style(profile: PlatformProfile, style: SubtitleStyle | None = None) -> str:
+    """Stile libass per l'SRT bruciato (#3/#45), dalle scelte utente (font, box/contorno,
+    colore, posizione, dimensione) con safe area per formato. Senza settings → default
+    leggibili (box nero, lower third), invariati rispetto a prima.
     """
-    # BorderStyle=3 = box opaco dietro il testo (leggibile su ogni sfondo, come il preview
-    # OpenCut col background). OutlineColour &HAABBGGRR: AA=trasparenza (0x66 ≈ 60% opaco),
-    # nero. Outline = padding del box. PrimaryColour bianco.
-    box = "PrimaryColour=&H00FFFFFF,OutlineColour=&H66000000,BorderStyle=3,Shadow=0"
-    if profile.aspect == "9:16":
-        # verticale: font piccolo e in BASSO (lower third), via dal volto ma sopra la UI social
-        return f"Fontname=Arial,Fontsize=14,{box},Outline=6,Alignment=2,MarginV=55"
-    return f"Fontname=Arial,Fontsize=24,{box},Outline=6,Alignment=2,MarginV=40"
+    vertical = profile.aspect == "9:16"
+    base_size = 14 if vertical else 24
+    margin = 55 if vertical else 40  # verticale: lower third, sopra la UI social
+    font, size_f, align = "Arial", 1.0, 2
+    text_col = "&H00FFFFFF"
+    # default: box opaco nero semi-trasparente (leggibile ovunque, come il preview OpenCut)
+    border = "OutlineColour=&H66000000,BorderStyle=3,Outline=6,Shadow=0"
+    if style is not None:
+        font = style.font or "Arial"
+        size_f = _SIZE_FACTOR.get(str(style.size.value if style.size else "m"), 1.0)
+        text_col = _hex_to_ass(style.text_color or "#ffffff")
+        align = _SUB_ALIGN.get(str(style.position.value if style.position else "bottom"), 2)
+        box = str(style.box.value if style.box else "box")
+        col = style.box_color or "#000000"
+        if box == "outline":  # solo contorno per contrasto (niente box)
+            border = f"OutlineColour={_hex_to_ass(col)},BorderStyle=1,Outline=3,Shadow=0"
+        elif box == "none":
+            border = "BorderStyle=1,Outline=0,Shadow=0"
+        else:  # box opaco dietro il testo
+            border = f"OutlineColour={_hex_to_ass(col, '66')},BorderStyle=3,Outline=6,Shadow=0"
+    fontsize = round(base_size * size_f)
+    return (
+        f"Fontname={font},Fontsize={fontsize},PrimaryColour={text_col},"
+        f"{border},Alignment={align},MarginV={margin}"
+    )
 
 
 def _subtitle_source(project_dir: Path) -> Path | None:
@@ -365,7 +393,7 @@ def export_project(
         (exports / f"{platform}.srt").write_text(srt_text, encoding="utf-8")
         parts.append(
             f"[vout]subtitles=filename='{platform}.srt':"
-            f"force_style='{_subtitle_style(profile)}'[vsub]"
+            f"force_style='{_subtitle_style(profile, getattr(project.settings, 'subtitle_style', None))}'[vsub]"
         )
         vmap = "[vsub]"
         ff_cwd = str(exports)
