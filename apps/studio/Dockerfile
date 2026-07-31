@@ -30,10 +30,22 @@ RUN bun run build
 # --- runtime ---
 FROM oven/bun:1.2.18 AS runner
 WORKDIR /app
+# Gli stessi env stub del build servono ANCHE a runtime: lo studio rivalida l'ambiente
+# (zod) al primo render SSR e senza questi va in 500 su ogni pagina editor. Sono stub:
+# DB/auth/upstash/marble/freesound NON si usano (Shotloom è 100% locale).
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    DATABASE_URL=postgresql://x:x@localhost:5432/x \
+    BETTER_AUTH_SECRET=shotloom-runtime-secret-0123456789abcd \
+    UPSTASH_REDIS_REST_URL=http://localhost:8079 \
+    UPSTASH_REDIS_REST_TOKEN=runtime-token \
+    NEXT_PUBLIC_SITE_URL=http://localhost:3000 \
+    NEXT_PUBLIC_MARBLE_API_URL=https://api.marblecms.com \
+    MARBLE_WORKSPACE_KEY=runtime \
+    FREESOUND_CLIENT_ID=runtime \
+    FREESOUND_API_KEY=runtime
 # standalone traccia la root monorepo → server sotto apps/studio/
 COPY --from=builder /app/apps/studio/public ./apps/studio/public
 COPY --from=builder /app/apps/studio/.next/standalone ./
