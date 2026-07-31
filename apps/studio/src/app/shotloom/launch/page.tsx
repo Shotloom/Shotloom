@@ -1,5 +1,6 @@
 "use client";
 
+import "@/wasm-polyfill"; // prima di EditorCore (carica opencut-wasm)
 import { Suspense } from "react";
 import ShotloomLaunchInner from "./launch-client";
 

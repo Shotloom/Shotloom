@@ -1,3 +1,4 @@
+import "@/wasm-polyfill"; // PRIMO: polyfill instantiateStreaming per il bun del container
 import { ThemeProvider } from "next-themes";
 import Script from "next/script";
 import "./globals.css";
