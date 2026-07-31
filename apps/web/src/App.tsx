@@ -236,10 +236,13 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
 
   function openInStudio(id: string, projectName: string) {
     pushRecent({ id, name: projectName });
-    const base = (import.meta.env.VITE_SHOTLOOM_STUDIO_URL as string | undefined)?.replace(
-      /\/$/,
-      "",
-    ) || "http://127.0.0.1:3000";
+    // studio sulla stessa macchina, porta 3000: derivo dall'host corrente se l'env non
+    // è impostata → funziona su qualsiasi IP (VPS) senza rebuild per host
+    const base =
+      (import.meta.env.VITE_SHOTLOOM_STUDIO_URL as string | undefined)?.replace(/\/$/, "") ||
+      (typeof window !== "undefined"
+        ? `${window.location.protocol}//${window.location.hostname}:3000`
+        : "http://127.0.0.1:3000");
     const q = new URLSearchParams({
       shotloom_project_id: id,
       token: getToken(),
@@ -1121,10 +1124,10 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
         onShortcuts={() => setShortcutsOpen(true)}
         onOpenStudio={() => {
           const base =
-            (import.meta.env.VITE_SHOTLOOM_STUDIO_URL as string | undefined)?.replace(
-              /\/$/,
-              "",
-            ) || "http://127.0.0.1:3000";
+            (import.meta.env.VITE_SHOTLOOM_STUDIO_URL as string | undefined)?.replace(/\/$/, "") ||
+            (typeof window !== "undefined"
+              ? `${window.location.protocol}//${window.location.hostname}:3000`
+              : "http://127.0.0.1:3000");
           const q = new URLSearchParams({
             shotloom_project_id: id,
             token: getToken(),
