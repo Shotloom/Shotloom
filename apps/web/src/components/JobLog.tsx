@@ -31,10 +31,23 @@ export function JobLog({ jobs }: { jobs: Record<string, JobState> }) {
           <small className="hint">
             {j.status === "running" && j.message ? j.message : (JOB_DESCRIPTIONS[type] ?? type)}
           </small>
-          {j.status === "running" && j.progress === 0 ? (
-            <progress />
-          ) : (
-            <progress value={j.progress} max={1} />
+          {j.status !== "failed" && (
+            <div
+              className={`jobbar ${
+                j.status === "succeeded" || j.progress > 0 ? "" : "indeterminate"
+              }`}
+            >
+              <div
+                className="jobbar-fill"
+                style={
+                  j.status === "succeeded"
+                    ? { width: "100%" }
+                    : j.progress > 0
+                      ? { width: `${Math.round(j.progress * 100)}%` }
+                      : undefined
+                }
+              />
+            </div>
           )}
           {j.error && <p className="error">{j.error.slice(0, 300)}</p>}
         </div>

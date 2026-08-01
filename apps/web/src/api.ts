@@ -70,6 +70,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ type, params }),
     }),
+  getJob: (id: string, jobId: string) =>
+    req<Job>(`/v1/projects/${id}/jobs/${jobId}`),
   getTimeline: (id: string, platform: string) =>
     req<Timeline>(`/v1/projects/${id}/timeline/${platform}`),
   putTimeline: (id: string, platform: string, timeline: Timeline) =>
@@ -182,14 +184,62 @@ export function uploadFiles(
 
 export type JobEventHandler = (event: string, job: Job) => void;
 
-/** Segue un job via WS fino a completed/failed. Ritorna la funzione di chiusura. */
-export function watchJob(jobId: string, onEvent: JobEventHandler): () => void {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/v1/ws/jobs/${jobId}?token=${getToken()}`);
-  ws.onmessage = (ev: MessageEvent<string>) => {
-    const msg = JSON.parse(ev.data) as { event: string; job: Job };
-    onEvent(msg.event, msg.job);
-    if (msg.event === "completed" || msg.event === "failed") ws.close();
+/** Segue un job fino a completed/failed. WebSocket per il realtime + polling di
+ * fallback: se il WS non consegna (rete/proxy/host), la UI si aggiorna comunque e
+ * la pipeline non resta appesa. Ritorna la funzione di chiusura. */
+export function watchJob(
+  projectId: string,
+  jobId: string,
+  onEvent: JobEventHandler,
+): () => void {
+  let done = false;
+  let poll: ReturnType<typeof setInterval> | undefined;
+  let ws: WebSocket | undefined;
+  const stop = () => {
+    done = true;
+    if (poll) clearInterval(poll);
+    try {
+      ws?.close();
+    } catch {
+      /* ignore */
+    }
   };
-  return () => ws.close();
+  // lo stato del job → evento atteso da trackJob; terminale = smetti di seguire
+  const handle = (job: Job) => {
+    if (done) return;
+    const event =
+      job.status === "succeeded"
+        ? "completed"
+        : job.status === "failed" || job.status === "cancelled"
+          ? "failed"
+          : "progress";
+    onEvent(event, job);
+    if (event !== "progress") stop();
+  };
+
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  try {
+    ws = new WebSocket(`${proto}://${location.host}/v1/ws/jobs/${jobId}?token=${getToken()}`);
+    ws.onmessage = (ev: MessageEvent<string>) => {
+      try {
+        handle((JSON.parse(ev.data) as { job: Job }).job);
+      } catch {
+        /* ignore */
+      }
+    };
+  } catch {
+    /* WS non disponibile: resta il polling */
+  }
+
+  poll = setInterval(() => {
+    if (done) return;
+    void api
+      .getJob(projectId, jobId)
+      .then(handle)
+      .catch(() => {
+        /* riprova al prossimo tick */
+      });
+  }, 1500);
+
+  return stop;
 }

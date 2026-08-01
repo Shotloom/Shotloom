@@ -562,7 +562,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   }, [project, loadTimeline]);
 
   function trackJob(type: string, job: Job, onDone?: () => void) {
-    watchJob(job.id, (event, j) => {
+    watchJob(id, job.id, (event, j) => {
       setJobs((s) => ({
         ...s,
         [type]: { status: j.status, progress: j.progress, error: j.error, message: j.message },
@@ -610,7 +610,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     return api.startJob(id, type, jobParams(type)).then(
       (job) =>
         new Promise<void>((resolve, reject) => {
-          watchJob(job.id, (event, j) => {
+          watchJob(id, job.id, (event, j) => {
             setJobs((s) => ({
               ...s,
               [type]: {

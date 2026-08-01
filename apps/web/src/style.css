@@ -1637,9 +1637,39 @@ button:disabled {
   justify-content: space-between;
 }
 
-.jobline progress {
-  width: 100%;
+/* barra job: fill determinato (progress) o sweep coral animato (queued/running senza
+   progress) → si vede a colpo d'occhio che sta lavorando, non "bloccato" */
+.jobbar {
   height: 6px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: var(--raise);
+  overflow: hidden;
+}
+.jobbar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--grad);
+  transition: width 0.4s ease;
+}
+.jobbar.indeterminate .jobbar-fill {
+  width: 38%;
+  animation: jobbar-sweep 1.1s ease-in-out infinite;
+}
+@keyframes jobbar-sweep {
+  0% {
+    margin-left: -40%;
+  }
+  100% {
+    margin-left: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jobbar.indeterminate .jobbar-fill {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
 }
 
 .jobline.failed {
