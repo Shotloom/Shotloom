@@ -26,6 +26,7 @@ import { Preview } from "./components/Preview";
 import { PlatformHub, type PlatformStatus } from "./components/PlatformHub";
 import { ToolsRail, type ToolTab } from "./components/ToolsRail";
 import { CaptionsTool, type SubStyle } from "./components/tools/CaptionsTool";
+import { SubtitleStylePanel } from "./components/SubtitleStylePanel";
 import { SettingsTool } from "./components/tools/SettingsTool";
 import { TimelineEditor } from "./components/TimelineEditor";
 import { Inspector } from "./components/Inspector";
@@ -338,7 +339,7 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
   // layout NLE (#16): pannelli richiudibili + altezza timeline ridimensionabile
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
-  const [tlHeight, setTlHeight] = useState(360);
+  const [tlHeight, setTlHeight] = useState(250); // compatta: il monitor è l'eroe (mockup Creator)
   const [toolTab, setToolTab] = useState<ToolTab>("media");
   const [refine, setRefine] = useState<RefineState>(DEFAULT_REFINE);
   const [timeline, setTimeline] = useState<Timeline | null>(null);
@@ -1130,12 +1131,6 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
             subsReady={subsReady}
             captionReady={captionReady}
             platform={platform}
-            subStyle={subStyle}
-            onSubStyle={(patch) => {
-              const next = { ...subStyle, ...patch };
-              setSubStyle(next);
-              persistSetting({ subtitle_style: next });
-            }}
             onSubLang={(v) => {
               setSubLang(v);
               persistSetting({ subtitle_language: v === "source" ? null : v });
@@ -1231,6 +1226,16 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       </main>
 
       <aside className="right-col">
+        <SubtitleStylePanel
+          subStyle={subStyle}
+          subMode={subMode}
+          busy={busy}
+          onSubStyle={(patch) => {
+            const next = { ...subStyle, ...patch };
+            setSubStyle(next);
+            persistSetting({ subtitle_style: next });
+          }}
+        />
         <Inspector
           clip={selectedClip}
           cameras={cams}

@@ -402,6 +402,92 @@ button:disabled {
   overflow: hidden;
 }
 
+/* ---- pannello STILE sottotitoli (colonna destra, direzione Creator #3/#45) ---- */
+.substyle-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r, 14px);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--panel-2)), var(--panel-2));
+}
+.substyle-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.substyle-head > span:first-child {
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+.substyle-sub {
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-2, var(--muted));
+}
+/* demo dal vivo: mini 9:16-ish che riflette box/contorno/posizione dell'export */
+.substyle-demo {
+  height: 96px;
+  border-radius: 10px;
+  display: flex;
+  justify-content: center;
+  padding: 10px 12px;
+  overflow: hidden;
+  background:
+    linear-gradient(120deg, #2b2f3a, #3a2f34),
+    radial-gradient(80% 60% at 50% 40%, #45414d, #2b2f3a);
+}
+.substyle-demo.pos-top {
+  align-items: flex-start;
+}
+.substyle-demo.pos-center {
+  align-items: center;
+}
+.substyle-demo.pos-bottom {
+  align-items: flex-end;
+}
+.substyle-demo > span {
+  text-align: center;
+  line-height: 1.25;
+  max-width: 96%;
+}
+
+/* segmented control (poche scelte per vista) */
+.seg2 {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.seg2 button {
+  flex: 1;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.seg2 button:hover:not(.on):not(:disabled) {
+  color: var(--text);
+}
+.seg2 button.on {
+  background: var(--raise, var(--border));
+  color: var(--text);
+}
+.seg2 button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .tool-subblock {
   display: flex;
   flex-direction: column;
@@ -1269,14 +1355,14 @@ button:disabled {
 .preview-matte {
   flex: 1;
   min-height: 0;
-  background: radial-gradient(120% 90% at 50% 0%, #0e131d, #05070c);
+  background: radial-gradient(100% 100% at 50% 0%, #0f1219, #070810);
   background-color: #05070c;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 20px;
   display: grid;
   place-items: center;
   overflow: hidden;
-  padding: 8px;
+  padding: 12px;
 }
 
 .screen {
@@ -1326,12 +1412,12 @@ button:disabled {
    enorme. Il cap in vh lo tiene sempre dentro l'area, poi max-width:100% fa il resto. */
 .screen.v169 {
   aspect-ratio: 16 / 9;
-  max-height: 52vh;
+  max-height: 62vh;
 }
 
 .screen.v916 {
   aspect-ratio: 9 / 16;
-  max-height: 52vh;
+  max-height: 62vh;
 }
 
 .screen video {
