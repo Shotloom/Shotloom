@@ -1,6 +1,26 @@
-import type { CSSProperties, RefObject } from "react";
+import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react";
 import { STICKER_CATALOG, type StickerId } from "../editor/refineCatalog";
 import { maskToClipPath } from "../editor/maskPreview";
+
+const SUB_SIZE_FACTOR: Record<string, number> = { s: 0.82, m: 1, l: 1.25 };
+
+function hexToRgba(hex: string, alpha: number): string {
+  const h = (hex || "").replace("#", "");
+  if (h.length !== 6) return `rgba(0,0,0,${alpha})`;
+  const n = parseInt(h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+/** Contorno colorato attorno al testo (box="outline") per contrasto, come libass BorderStyle=1. */
+function outlineShadow(col: string): string {
+  return [
+    `-0.03em -0.03em 0 ${col}`,
+    `0.03em -0.03em 0 ${col}`,
+    `-0.03em 0.03em 0 ${col}`,
+    `0.03em 0.03em 0 ${col}`,
+    `0 0 0.05em ${col}`,
+  ].join(",");
+}
 
 export function Preview({
   url,
@@ -12,6 +32,9 @@ export function Preview({
   programReady = false,
   programKind = "none",
   roughCamId = null,
+  crop = null,
+  subtitleText = "",
+  subStyle = {},
   cssFilter = "none",
   stickers = [],
   titleText = "",
@@ -33,6 +56,16 @@ export function Preview({
   programReady?: boolean;
   programKind?: "export" | "rough" | "none";
   roughCamId?: string | null;
+  crop?: { x: number; y: number; w: number; h: number } | null;
+  subtitleText?: string;
+  subStyle?: {
+    font?: string;
+    size?: string;
+    text_color?: string;
+    box?: string;
+    box_color?: string;
+    position?: string;
+  };
   cssFilter?: string;
   stickers?: StickerId[];
   titleText?: string;
@@ -47,6 +80,21 @@ export function Preview({
 }) {
   const wantProgram = mode === "program" && programAvailable;
   const showingProgram = wantProgram && programReady && !!url;
+
+  // altezza reale del frame 9:16/16:9 (px), per dimensionare il sottotitolo in proporzione
+  // al monitor (il frame è auto-sized da aspect-ratio, quindi lo misuriamo). ResizeObserver
+  // per seguire il drag della maniglia timeline / il resize finestra.
+  const screenRef = useRef<HTMLDivElement>(null);
+  const [screenH, setScreenH] = useState(0);
+  useEffect(() => {
+    const el = screenRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setScreenH(el.clientHeight));
+    ro.observe(el);
+    setScreenH(el.clientHeight);
+    return () => ro.disconnect();
+  }, []);
+
   const platformLabel =
     platform === "tiktok"
       ? "TikTok"
@@ -61,6 +109,43 @@ export function Preview({
   const stickerGlyphs = stickers
     .map((id) => STICKER_CATALOG.find((s) => s.id === id)?.glyph)
     .filter(Boolean);
+
+  // WYSIWYG (#45): il rough cut è un proxy 16:9; per il 9:16 replichiamo qui lo STESSO
+  // crop-on-face che l'export applica via ffmpeg (meta.crop del clip). object-fit:cover
+  // riempie il frame 9:16 (stesso rect: cover scala per riempire, la larghezza visibile è
+  // crop.w) e object-position pan sul volto → anteprima == export. Il video resta IN FLUSSO
+  // (niente position:absolute: collasserebbe lo .screen auto-size a 0). L'export MP4 è già
+  // croppato (programKind === "export") → nessun override, object-fit:contain di default.
+  const cropStyle: CSSProperties | undefined =
+    crop && crop.w > 0 && crop.h > 0 && vertical && showingProgram && programKind === "rough"
+      ? {
+          objectFit: "cover",
+          objectPosition: `${crop.w < 0.999 ? (crop.x / (1 - crop.w)) * 100 : 50}% ${
+            crop.h < 0.999 ? (crop.y / (1 - crop.h)) * 100 : 50
+          }%`,
+        }
+      : undefined;
+
+  // stile del sottotitolo nel preview = stessa scelta utente che l'export brucia via libass
+  // (#3/#45): font, dimensione, colore testo, box/contorno/niente, posizione. La dimensione
+  // usa unità container (cqh) così scala col monitor. showSub solo su rough cut con testo.
+  const showSub = !!subtitleText.trim() && showingProgram && programKind === "rough";
+  const subBox = subStyle.box ?? "box";
+  const subCol = subStyle.box_color ?? "#000000";
+  const subSizeF = SUB_SIZE_FACTOR[subStyle.size ?? "m"] ?? 1;
+  const subPos = subStyle.position ?? "bottom";
+  // dimensione ≈ frazione dell'altezza del frame × fattore utente (s/m/l), come il burn
+  const subFontPx = Math.max(11, screenH * (vertical ? 0.044 : 0.06) * subSizeF);
+  const cueStyle: CSSProperties = {
+    fontFamily: subStyle.font || "Arial",
+    color: subStyle.text_color || "#ffffff",
+    fontSize: `${subFontPx}px`,
+    ...(subBox === "box"
+      ? { background: hexToRgba(subCol, 0.6), padding: "0.12em 0.5em", borderRadius: "5px" }
+      : subBox === "outline"
+        ? { textShadow: outlineShadow(subCol) }
+        : { textShadow: "0 1px 4px rgba(0,0,0,0.85)" }),
+  };
 
   function goFullscreen() {
     const el = videoRef?.current?.closest(".preview-matte") as HTMLElement | null;
@@ -124,7 +209,7 @@ export function Preview({
         </button>
       </div>
       <div className="preview-matte">
-        <div className={`screen ${vertical && wantProgram ? "v916" : "v169"}`}>
+        <div ref={screenRef} className={`screen ${vertical && wantProgram ? "v916" : "v169"}`}>
           {showingProgram || (mode === "source" && url) ? (
             <>
               <video
@@ -138,6 +223,7 @@ export function Preview({
                   clipPath: maskToClipPath(maskId),
                   opacity,
                   mixBlendMode: blendMode as CSSProperties["mixBlendMode"],
+                  ...cropStyle,
                 }}
                 onLoadedMetadata={(e) => {
                   e.currentTarget.playbackRate = playbackRate;
@@ -164,6 +250,13 @@ export function Preview({
               {titleText.trim() && (
                 <div className="preview-title-overlay" aria-hidden>
                   {titleText.trim()}
+                </div>
+              )}
+              {showSub && (
+                <div className={`sub-overlay sub-${subPos}`} aria-hidden>
+                  <span className="sub-cue" style={cueStyle}>
+                    {subtitleText.trim()}
+                  </span>
                 </div>
               )}
             </>

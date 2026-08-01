@@ -1280,6 +1280,7 @@ button:disabled {
 }
 
 .screen {
+  position: relative; /* ancora la transform di crop 9:16 del video (#45 WYSIWYG) */
   max-width: 100%;
   max-height: 100%;
   overflow: hidden;
@@ -1288,6 +1289,36 @@ button:disabled {
   display: grid;
   place-items: center;
   box-shadow: 0 6px 30px rgba(0, 0, 0, 0.5);
+}
+
+/* Overlay sottotitolo WYSIWYG (#3/#45): posizionato come il burn dell'export (safe area). */
+.sub-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 7%;
+  pointer-events: none;
+  z-index: 2;
+}
+.sub-overlay.sub-bottom {
+  align-items: flex-end;
+  padding-bottom: 9%;
+}
+.sub-overlay.sub-center {
+  align-items: center;
+}
+.sub-overlay.sub-top {
+  align-items: flex-start;
+  padding-top: 9%;
+}
+.sub-cue {
+  max-width: 92%;
+  text-align: center;
+  line-height: 1.25;
+  font-weight: 700;
+  text-wrap: balance;
+  white-space: pre-wrap;
 }
 
 /* Tetto d'altezza esplicito: il contenitore preview non ha altezza definita, quindi

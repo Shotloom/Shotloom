@@ -505,6 +505,18 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
       null,
   });
 
+  // sottotitolo attivo al playhead (program time) dalla traccia sottotitoli: overlay
+  // WYSIWYG nel preview del rough cut, così l'utente VEDE il testo com'è bruciato
+  // nell'export (#3/#45). Solo se burn: se off/sidecar l'export non li brucia → niente overlay.
+  // L'export MP4 li ha già nei pixel → nessun overlay sopra l'export.
+  const activeSubtitle =
+    subMode === "burn" && previewMode === "program" && !platformExported
+      ? (timeline?.tracks
+          .find((t) => t.role === "subtitles")
+          ?.clips.find((c) => playheadMs >= c.timeline_in_ms && playheadMs < c.timeline_out_ms)
+          ?.text ?? "")
+      : "";
+
   // carica blob (#34/#37): mai fetch export se la piattaforma non ha MP4
   useEffect(() => {
     if (!previewRel) {
@@ -632,7 +644,9 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      for (const type of ["analyze_sync", "analyze_asr", "analyze_scores", "build_edit"]) {
+      // sottotitoli inclusi nel flusso (north star: "fa tutto da solo"): dopo il
+      // rough cut appaiono nella traccia Sottotitoli e sono pronti per il burn (#3)
+      for (const type of ["analyze_sync", "analyze_asr", "analyze_scores", "build_edit", "subtitles"]) {
         await runStep(type);
       }
       await refresh();
@@ -1196,6 +1210,9 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
           programReady={platformExported || (platformTimeline && !!videoUrl)}
           programKind={platformExported ? "export" : platformTimeline ? "rough" : "none"}
           roughCamId={roughClip?.camera_id ?? null}
+          crop={roughClip?.meta?.crop ?? null}
+          subtitleText={activeSubtitle}
+          subStyle={subStyle}
           cssFilter={refineToCssFilter({
             ...refine,
             effects: effectsWithKeyframes(refine.effects, refine.keyframes, playheadMs),
