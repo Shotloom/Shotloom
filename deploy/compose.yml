@@ -9,6 +9,10 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        # WITH_LLM=1 compila llama-cpp-python nell'immagine (caption + VLM + traduzione).
+        # Metti WITH_LLM=1 nel .env per abilitarlo (build piu' lunga). Default off.
+        WITH_LLM: "${WITH_LLM:-0}"
     image: shotloom-api:dev
     ports:
       # bind localhost di default (dev); su un server metti SHOTLOOM_BIND= (vuoto) nel
