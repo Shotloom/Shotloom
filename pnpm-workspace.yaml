@@ -1,6 +1,3 @@
 packages:
   - "apps/*"
-  # apps/studio è gestito da bun (bun.lock), non pnpm — buildato a parte
-  # (apps/studio/Dockerfile). Includerlo qui rompe `pnpm install --frozen-lockfile`.
-  - "!apps/studio"
   - "packages/*"

@@ -234,24 +234,6 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
     onOpen(id);
   }
 
-  function openInStudio(id: string, projectName: string) {
-    pushRecent({ id, name: projectName });
-    // studio sulla stessa macchina, porta 3000: derivo dall'host corrente se l'env non
-    // è impostata → funziona su qualsiasi IP (VPS) senza rebuild per host
-    const base =
-      (import.meta.env.VITE_SHOTLOOM_STUDIO_URL as string | undefined)?.replace(/\/$/, "") ||
-      (typeof window !== "undefined"
-        ? `${window.location.protocol}//${window.location.hostname}:3000`
-        : "http://127.0.0.1:3000");
-    const q = new URLSearchParams({
-      shotloom_project_id: id,
-      token: getToken(),
-      platform: "youtube",
-      name: projectName,
-    });
-    window.open(`${base}/shotloom/launch?${q.toString()}`, "_blank", "noopener,noreferrer");
-  }
-
   async function submit(ev: FormEvent) {
     ev.preventDefault();
     const n = name.trim();
@@ -274,11 +256,7 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="card narrow home-card">
         <h1>Shotloom</h1>
         <p className="hint home-tagline">
-          Butta dentro 2–4 camere → Shotloom elabora da solo → raffini in OpenCut studio.
-        </p>
-        <p className="hint">
-          Editor OpenCut = <code>apps/studio</code> (porta 3000). Questa home resta bootstrap /
-          ingest.
+          Butta dentro 2–4 camere → Shotloom monta, sottotitola e prepara i formati social da solo.
         </p>
 
         {recents.length > 0 && (
@@ -306,14 +284,6 @@ function ProjectOpen({ onOpen }: { onOpen: (id: string) => void }) {
                     {p.cameras} cam
                     {p.updated_at ? ` · ${p.updated_at.slice(0, 10)}` : ""}
                   </small>
-                </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  title="Apri editor OpenCut (apps/studio)"
-                  onClick={() => openInStudio(p.id, p.name)}
-                >
-                  OpenCut
                 </button>
               </li>
             ))}
@@ -1125,24 +1095,6 @@ function ProjectView({ id, onLogout }: { id: string; onLogout: () => void }) {
         onPipeline={() => void runPipeline()}
         onExport={runExport}
         onShortcuts={() => setShortcutsOpen(true)}
-        onOpenStudio={() => {
-          const base =
-            (import.meta.env.VITE_SHOTLOOM_STUDIO_URL as string | undefined)?.replace(/\/$/, "") ||
-            (typeof window !== "undefined"
-              ? `${window.location.protocol}//${window.location.hostname}:3000`
-              : "http://127.0.0.1:3000");
-          const q = new URLSearchParams({
-            shotloom_project_id: id,
-            token: getToken(),
-            platform,
-            name: project?.name ?? id,
-          });
-          window.open(
-            `${base}/shotloom/launch?${q.toString()}`,
-            "_blank",
-            "noopener,noreferrer",
-          );
-        }}
         busy={busy}
         canPipeline={cams.length > 0}
         canExport={!!program}

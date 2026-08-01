@@ -14,7 +14,6 @@ export function Topbar({
   onPipeline,
   onExport,
   onShortcuts,
-  onOpenStudio,
   busy,
   canPipeline,
   canExport,
@@ -30,7 +29,6 @@ export function Topbar({
   onPipeline?: () => void;
   onExport?: () => void;
   onShortcuts?: () => void;
-  onOpenStudio?: () => void;
   busy?: boolean;
   canPipeline?: boolean;
   canExport?: boolean;
@@ -116,14 +114,6 @@ export function Topbar({
             »
           </button>
         </div>
-        <button
-          type="button"
-          className="topbar-cta"
-          onClick={onOpenStudio}
-          title="Apri editor OpenCut (apps/studio)"
-        >
-          OpenCut
-        </button>
         <button
           type="button"
           className="topbar-cta pipeline"

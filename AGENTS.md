@@ -89,14 +89,10 @@ Use stable remote access per GitHub issue **#39** (HTTPS/proxy + token + firewal
 
 ## Product north star (always state on UX/product issues)
 
-> Drop in 2–4 camera clips → Shotloom does **everything alone** (edit, subtitles, multi-platform, translations, export) → **then** the picky user refines with a **familiar, OpenCut-complete** editor (effects, sound, stickers, transitions, etc. — full toolset, not a thin skin).
+> Drop in 2–4 camera clips → Shotloom does **everything alone** (edit, crop-on-face 9:16, subtitles with style, multi-platform, translations, export) → the user **tweaks the parameters** (montage rhythm, subtitle style, durations) in the dashboard.
 
-Primary path = automatic and fast. OpenCut = full editor UX + tools for refinement; not “manual CapCut as the only way to get a video”. Source of truth: **#44**. See `.cursor/rules/opencut-ui-directive.mdc`.
-
-When adopting OpenCut UI/patterns/code (**MIT**): **cite OpenCut** in README and docs (Credits/Acknowledgments + link to https://github.com/OpenCut-app/OpenCut). Do not rebrand Shotloom as OpenCut.
-
-**Development order (roadmap):** follow GitHub **#45** (phases 0→5). Product north star remains **#44**.
+Primary path = automatic and fast. **One frontend: the Shotloom dashboard** (`apps/web`), served by the API. Manual canvas editing is **not** the product — the OpenCut amalgama was removed (see [ADR 0007](docs/decisions/0007-remove-opencut.md)). Product north star: **#44**.
 
 ## UI/UX direction
 
-**Shell + editor toolset** = OpenCut-centric and **feature-complete** (effects, sound, stickers, transitions, …). Shotloom automation stays the fast primary path.
+Direction: **Creator** (CapCut/Descript) — monitor-hero, platform switcher, few choices per view. The dashboard is the single, coherent surface; Shotloom automation is the fast primary path.

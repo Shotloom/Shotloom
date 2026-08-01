@@ -2,7 +2,11 @@
 
 ## Stato
 
-Accettato (2026-07-27) · **rivisto 2026-07-27**: runtime editor = `apps/studio`
+**Superato da [ADR 0007](0007-remove-opencut.md)** (2026-08-01): l'amalgama OpenCut è stata
+rimossa. Il prodotto è la dashboard Shotloom (montaggio AI + crop + sottotitoli con stile +
+export); l'editor manuale su canvas non è core. Sotto: contesto storico.
+
+~~Accettato (2026-07-27) · rivisto 2026-07-27: runtime editor = `apps/studio`~~
 
 ## Contesto
 

@@ -35,23 +35,5 @@ services:
       retries: 5
       start_period: 10s
 
-  # Editor OpenCut (fork classic) — amalgamato nello stesso compose (ADR 0006).
-  # Browser → :3000; il Next proxa /v1 all'API (rete interna) e la UI parla WS all'API.
-  studio:
-    build:
-      context: ..
-      dockerfile: apps/studio/Dockerfile
-    image: shotloom-studio:dev
-    ports:
-      - "${SHOTLOOM_BIND-127.0.0.1:}${SHOTLOOM_STUDIO_PORT:-3000}:3000"
-    environment:
-      # rewrite server-side /v1 → API sulla rete compose
-      SHOTLOOM_API_URL: http://api:8000
-      # WS jobs: il browser parla all'API sulla porta pubblicata sull'host
-      NEXT_PUBLIC_SHOTLOOM_WS_HOST: 127.0.0.1:${SHOTLOOM_PORT:-8765}
-    depends_on:
-      api:
-        condition: service_healthy
-
 volumes:
   models:
