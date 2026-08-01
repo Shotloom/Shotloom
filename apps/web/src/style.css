@@ -1107,8 +1107,19 @@ button:disabled {
   flex: 0 0 auto;
 }
 
+/* head compatto e inline (il titolo non deve rubare spazio al monitor) */
+.platform-hub-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 .platform-hub-head h2 {
   margin: 0;
+  font-size: 0.92rem;
+}
+.platform-hub-head .hint {
+  font-size: 0.72rem;
 }
 
 .platform-hub-grid {
@@ -1117,14 +1128,16 @@ button:disabled {
   gap: 8px;
 }
 
+/* card compatte e ORIZZONTALI: mini-frame + nome/stato. Il focus è il video,
+   non dei placeholder giganti che rubavano mezzo schermo. */
 .platform-card {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   gap: 9px;
-  align-items: stretch;
-  padding: 12px;
+  padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--panel-2);
   color: inherit;
   cursor: pointer;
@@ -1136,41 +1149,37 @@ button:disabled {
 }
 .platform-card:hover {
   transform: translateY(-1px);
+  border-color: var(--accent);
 }
 .platform-card.active {
+  border-color: var(--accent);
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, var(--panel-2)), var(--panel-2));
-}
-
-.platform-card:hover {
-  border-color: var(--accent);
-}
-
-.platform-card.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .platform-card-frame {
   display: grid;
   place-items: center;
-  height: 52px;
-  border-radius: 6px;
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 5px;
   background: #0a0d12;
 }
 
 .platform-card.vert .platform-card-screen {
-  width: 22px;
-  height: 38px;
+  width: 13px;
+  height: 23px;
 }
 
 .platform-card.horiz .platform-card-screen {
-  width: 48px;
-  height: 28px;
+  width: 26px;
+  height: 15px;
 }
 
 .platform-card-screen {
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 2px;
   background: #151a22;
 }
 
@@ -1178,11 +1187,15 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
   font-size: 0.78rem;
 }
-
-.platform-card-meta small {
-  color: var(--muted);
+.platform-card-meta > b {
+  font-size: 0.82rem;
+  line-height: 1.1;
+}
+.platform-card-meta > small {
+  display: none; /* aspect implicito dal mini-frame */
 }
 
 .platform-card-badge {
