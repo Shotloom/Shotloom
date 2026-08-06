@@ -30,8 +30,7 @@ Token e repo vanno in `.env` (gitignored). Dettagli: [issuebeam docs IT](https:/
 ## Struttura
 
 ```text
-apps/web          UI React+Vite — prodotto (Shotloom + porting UI OpenCut)
-apps/studio       Solo riferimento OpenCut (non runtime)
+apps/web          Dashboard React+Vite — unico frontend (Media / Captions / Settings)
 services/api      Orchestratore FastAPI + serve la web app
 services/media    FFmpeg: ingest, proxy, export
 services/analysis Sync, ASR, VAD, scoring, VLM
@@ -39,7 +38,7 @@ services/edit     Motore montaggio + profili piattaforma
 packages/schemas  Contratti JSON
 packages/shared   Tipi codegen / util condivise
 deploy/           Dockerfile + compose (runtime unico)
-docs/             Documentazione + matrice OpenCut×Shotloom
+docs/             Documentazione + ADR
 fixtures/         Media di test
 scripts/          Bootstrap e smoke test
 third_party/      OpenCut classic (gitignored; fetch script)
@@ -72,6 +71,5 @@ Da definire (open question Q4 nel PLAN; vincoli FFmpeg in ADR 0004).
 
 ## Credits
 
-Editor target: fork di [OpenCut classic](https://github.com/OpenCut-app/opencut-classic) (MIT) in **`apps/studio`**,
-più pipeline Shotloom. Matrice zero-perdite: [docs/opencut-shotloom-feature-matrix.md](docs/opencut-shotloom-feature-matrix.md).
-Issue **#44**. Fetch riferimento: `./scripts/fetch_opencut_reference.ps1`.
+UI dashboard Creator (CapCut/Descript). ADR [0007](docs/decisions/0007-remove-opencut.md): niente port OpenCut runtime.
+Issue prodotto **#44**. Riferimento MIT opzionale in `third_party/` (fetch script).

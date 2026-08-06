@@ -1,15 +1,10 @@
-# @shotloom/web — home / bootstrap
+# @shotloom/web — dashboard Shotloom
 
-Vite React app: token, lista/crea progetti, ingest, pipeline opzionale.
-
-**Editor OpenCut** = [`apps/studio`](../studio) (non questo package).
+Frontend unico (ADR 0007): token, progetti, ingest, pipeline, timeline, export multi-piattaforma.
 
 ```bash
 # API su :8765
 pnpm --filter @shotloom/web dev     # :5173 con proxy → API
-
-# Apri OpenCut da home: imposta URL studio (default http://127.0.0.1:3000)
-# VITE_SHOTLOOM_STUDIO_URL=http://127.0.0.1:3000
 ```
 
-Pulsante **OpenCut** → `/shotloom/launch` su studio con `shotloom_project_id` + token.
+Tab prodotto: **Media · Captions · Settings**. Vedi `docs/editor-tools.md`.

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Settings pipeline Shotloom — mappa al tab Settings OpenCut, contenuto diverso. */
+/** Settings pipeline Shotloom — lingua, audio, ritmo, ruoli cam, passi pipeline. */
 
 export type CamRoleMap = Record<string, string>;
 
@@ -52,7 +52,7 @@ export function SettingsTool({
       <header className="tool-panel-head">
         <h2>Settings</h2>
         <p className="hint">
-          Parametri della pipeline automatica. In OpenCut questo tab è project chrome; qui è il cuore Shotloom.
+          Parametri della pipeline automatica: lingua ASR, audio, ritmo montaggio e passi Analizza.
         </p>
       </header>
 

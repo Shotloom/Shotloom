@@ -1,6 +1,6 @@
 import type { Step } from "../steps";
 
-/** Header stile OpenCut: brand + azioni rapide Shotloom a destra. */
+/** Header dashboard: brand + azioni rapide Shotloom a destra. */
 
 export function Topbar({
   projectName,

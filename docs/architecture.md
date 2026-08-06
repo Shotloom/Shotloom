@@ -4,8 +4,7 @@ Vedi anche PLAN.md sezioni 2–6.
 
 ## Confini
 
-- **apps/web** → home / bootstrap (token, progetti, ingest) + chiamate API; build statica servita da `services/api`
-- **apps/studio** → editor OpenCut (fork MIT) + bridge Shotloom (`src/shotloom/`, `packages/shotloom-bridge`)
+- **apps/web** → dashboard unico (token, progetti, ingest, pipeline, timeline, export); build statica servita da `services/api`
 - **services/api** → orchestrazione job, I/O HTTP/WS, serve la build statica della web app
 - **services/media** → FFmpeg exclusively
 - **services/analysis** → sync / ASR / VAD / scores / VLM
@@ -22,7 +21,7 @@ Import raw
   → analysis: asr
   → analysis: vad + scoring (+ vlm opz.)
   → edit: timeline per piattaforma
-  → (utente raffina in apps/studio OpenCut + Salva override)
+  → (utente raffina parametri in dashboard: override timeline, stile sottotitoli, settings)
   → media: export MP4 + SRT
 ```
 
@@ -42,6 +41,7 @@ Import raw
 | [0003](decisions/0003-ui-web-first.md) | UI web-first (niente Tauri/Electron in v1) |
 | [0004](decisions/0004-packaging-ffmpeg.md) | Packaging e licenza FFmpeg |
 | [0005](decisions/0005-single-cam-viewports.md) | Viewport single-cam |
-| [0006](decisions/0006-opencut-first-editor.md) | Editor OpenCut-first, prodotto Shotloom |
+| [0006](decisions/0006-opencut-first-editor.md) | ~~Editor OpenCut-first~~ (superato) |
+| [0007](decisions/0007-remove-opencut.md) | Dashboard Shotloom, niente amalgama OpenCut |
 
-Tool editor (tassonomia): [editor-tools.md](editor-tools.md).
+Tool dashboard: [editor-tools.md](editor-tools.md).
