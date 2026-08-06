@@ -60,6 +60,9 @@ htmlcov/
 *.log
 logs/
 
+# Logo build previews
+assets/images/logo/_preview-*.png
+
 # apps/studio (fork OpenCut) — output generati/build
 apps/studio/.open-next/
 apps/studio/.wrangler/
