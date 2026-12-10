@@ -1,0 +1,52 @@
+{
+  "_comment": "Regole del progetto. Modifica SOLO questo file per adattare i guardrail. L'agente non puo' modificarlo.",
+  "verify_commands": [
+    "python -B .claude/hooks/pysyntax.py .",
+    ".venv\\Scripts\\python.exe -m pytest -q"
+  ],
+  "max_changed_lines": 400,
+  "max_changed_files": 12,
+  "max_verify_attempts": 4,
+  "always_allowed": [
+    ".vibeissue/PLAN.md",
+    "LESSONS.md"
+  ],
+  "ignore_changes": [
+    "*.log",
+    "dist/**",
+    "build/**",
+    "node_modules/**"
+  ],
+  "protected": [
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".claude/guardrails.json",
+    ".claude/hooks/**",
+    ".env",
+    ".env.*",
+    ".git/**"
+  ],
+  "blocked_bash": [
+    "git push --force",
+    "git push -f",
+    "git reset --hard",
+    "git clean -f",
+    "--no-verify",
+    "rm -rf",
+    "rm -r ",
+    "Remove-Item -Recurse",
+    "git checkout -- .",
+    "git restore .",
+    "git rebase",
+    "pip install",
+    "npm install ",
+    "npm i ",
+    ".claude/hooks",
+    "guardrails.json",
+    "settings.json",
+    "sed -i",
+    "Set-Content",
+    "Out-File"
+  ],
+  "_comment_verify": "Shotloom: test con il .venv del progetto (uv sync). ruff escluso finche' non si sistemano i 26 errori esistenti (uv run ruff check .)."
+}

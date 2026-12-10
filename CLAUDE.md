@@ -30,3 +30,7 @@ You can add a short note in Claude project settings:
 ## Not Claude-specific
 
 The CLI, labels, templates, and token handling are **identical** across platforms. Only the instruction file name changes (Cursor uses `.cursor/rules/`, Copilot uses `.github/copilot-instructions.md`, etc.).
+
+## Guardrails
+
+@.claude/GUARDRAILS.md
